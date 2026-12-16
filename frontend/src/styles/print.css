@@ -1,0 +1,6 @@
+@media print {
+  .app-header,.course-head nav,button,footer.wrap {display:none!important}
+  .wrap {width:100%}
+  body,.panel {background:white;color:black}
+  .panel {break-inside:avoid}
+}

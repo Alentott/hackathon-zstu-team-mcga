@@ -1,0 +1,21 @@
+name: Local app checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: python scripts/manage.py init
+      - run: python scripts/manage.py schema
+      - run: git diff --exit-code -- contracts/openapi.json frontend/src/api/schema.d.ts
+      - run: python scripts/manage.py test
+      - run: python scripts/manage.py build
+      - run: backend/.venv/bin/python evaluation/run.py | backend/.venv/bin/python evaluation/score.py

@@ -1,0 +1,44 @@
+#root {min-height:100dvh;display:flex;flex-direction:column}
+.wrap {width:min(1248px,88%);margin-inline:auto}
+.app-header {border-bottom:1px solid var(--ink);background:var(--paper)}
+.app-header>.wrap {min-height:80px}
+.brand {display:inline-flex;gap:11px;align-items:center;font:800 27px/1 Arial,sans-serif;letter-spacing:-1.4px}
+.utilities {gap:16px}
+.connection {display:inline-flex;align-items:center;gap:9px;font-size:13px;letter-spacing:.025em}
+.connection i {width:9px;height:9px;border-radius:50%;background:#bc7017;border:1px solid #19232e50}
+.connected i {background:#45a676}
+.utilities .separator {margin-inline:6px 0;height:20px}
+.utilities .icon {margin-right:-6px}
+main.wrap {margin-block:36px 0;flex:1}
+main.wrap>.note {margin-bottom:24px}
+.course-head {display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:24px}
+.course-head nav {gap:8px}
+footer.wrap {border-top:1px solid var(--line);padding:20px 0 24px;color:var(--muted);font-size:13px}
+footer.wrap .row {gap:8px}
+.version {font:12px var(--mono);letter-spacing:.06em;display:flex;align-items:center;gap:14px}
+.version i {width:65px;height:16px;display:block;background:repeating-linear-gradient(90deg,#434b50 0 1px,transparent 1px 3px,#434b50 3px 5px,transparent 5px 6px,#434b50 6px 7px,transparent 7px 10px,#434b50 10px 13px,transparent 13px 16px)}
+dialog::backdrop {background:#121a2470}
+body:has(dialog[open]) {overflow:hidden}
+.tr-modal,.tr-drawer {color:var(--ink);padding:0;border:1.5px solid var(--ink);background:var(--panel);
+  width:min(500px,94vw);border-radius:4px;box-shadow:5px 5px 0 var(--ink);overscroll-behavior:contain}
+.modal-content {padding:28px}
+.tr-drawer {margin:0 0 0 auto;max-height:none;max-width:none;height:100dvh;width:min(100%,520px);border-radius:0}
+.tr-drawer .modal-content {min-height:100%}
+.tr-modal h3 {margin-bottom:-10px}
+@media(max-width:1199px) {.wrap {width:92%}}
+@media(max-width:760px) {
+  .wrap {width:calc(100% - 36px)}
+  main.wrap {margin-top:22px}
+  .app-header>.wrap {min-height:65px;gap:4px}
+  .brand {font-size:21px;gap:7px;letter-spacing:-1px}
+  .brand img {width:31px;height:31px}
+  .utilities {gap:2px}
+  .utilities .text-btn span,.utilities .separator,.version i {display:none}
+  .connection {font-size:11px;gap:5px;margin-right:5px}
+  .connection i {width:7px;height:7px}
+  .modal-content {padding:20px}
+  .course-head nav {gap:6px}
+  footer.wrap {font-size:12px}
+  .version {font-size:10px}
+}
+@media(max-width:360px) {.connection {display:none}}

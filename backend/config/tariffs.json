@@ -1,0 +1,27 @@
+{
+  "version": "seed-v1-unconfirmed",
+  "confirmed": false,
+  "unit": null,
+  "basis": null,
+  "timezone": null,
+  "tier": {"field": "input_total", "threshold": 256000, "boundary_owner": null},
+  "discount": {
+    "models": ["Deepseek-v4.1-flash", "Deepseek-v4.1-flash-1017"],
+    "weekdays_hours": [[0, 9], [12, 14], [18, 24]],
+    "weekends_all_day": true,
+    "factor": "0.5",
+    "holiday_rule": null,
+    "stackable": null,
+    "automatic": false
+  },
+  "weights": {
+    "Qwen3.8-flash": [[80, 10, 270], [80, 10, 270]],
+    "qwen3.7-plus": [[200, 40, 800], [600, 120, 2400]],
+    "Deepseek-v4.1-flash": [[200, 4, 800], [200, 4, 800]],
+    "Deepseek-v4.1-flash-1017": [[200, 4, 800], [200, 4, 800]],
+    "qwen3.6-flash": [[120, 120, 720], [480, 480, 2880]],
+    "qwen3.6-plus": [[200, 200, 1200], [800, 800, 4800]],
+    "Qwen3.8-max": [[1200, 150, 3600], [1200, 150, 3600]],
+    "qwen3.7-max": [[1200, 240, 3600], [1200, 240, 3600]]
+  }
+}

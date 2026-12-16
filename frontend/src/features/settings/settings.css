@@ -1,0 +1,47 @@
+.tr-modal:has(.tr-settings) {width:min(640px,94vw)}
+.tr-settings h3 {margin:0}
+.tr-settings .note.stack,.settings-usage {gap:8px}
+.settings-nav {
+  display:flex;
+  background:var(--paper);
+  border:1px solid var(--ink);
+  border-radius:4px;
+}
+.settings-nav button {
+  flex:1;
+  min-height:42px;
+  font-size:14px;
+  font-weight:600;
+  padding:6px 2px;
+}
+.settings-nav button+button {border-left:1px solid var(--ink)}
+.settings-nav button:hover {background:#ffcf0033}
+.settings-nav button[aria-pressed=true] {background:var(--yellow)}
+.settings-editor fieldset {border:0;margin:0;padding:0;min-width:0;gap:12px}
+.settings-editor label {font-size:14px;font-weight:600}
+.settings-editor input:not([type=checkbox]) {font:15px/1.4 var(--mono)}
+.settings-editor input:disabled {color:var(--muted);background:var(--paper)}
+.settings-editor input[type=checkbox] {margin:0;width:18px;height:18px}
+.settings-check {display:flex;gap:10px;align-items:center;min-height:32px}
+.settings-secret {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:6px}
+.settings-limits {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:12px}
+.settings-usage+.settings-usage,.settings-actions,.settings-limits {
+  border-top:1px dashed var(--line);
+  padding-top:16px;
+}
+.settings-state {padding:8px 12px;border-left:3px solid var(--ink);background:var(--paper)}
+.settings-state .tag {background:var(--panel)}
+.settings-actions {position:sticky;bottom:0;background:var(--panel);padding-block:10px;z-index:1}
+.settings-actions .row {flex-wrap:wrap}
+.settings-actions dialog p {overflow-wrap:anywhere}
+.settings-actions dialog .row {justify-content:flex-end}
+@media(max-height:480px) {
+  .settings-actions {position:static}
+}
+@media(max-width:440px) {
+  .settings-nav {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .settings-nav button:nth-child(odd) {border-left:0}
+  .settings-nav button:nth-child(n+3) {border-top:1px solid var(--ink)}
+  .settings-actions .btn {flex:1;white-space:nowrap;padding-inline:8px}
+  .settings-editor input:not([type=checkbox]) {font-size:16px}
+}
