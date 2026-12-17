@@ -52,6 +52,12 @@ python3.11 scripts/manage.py start
 
 ## 数据与配置
 
+独立复核使用 Deepseek-v4.1-flash 或其 -1017 版本时，默认请求 `thinking: {"type":"disabled"}`。这只是请求参数，AI Store 是否支持须实测；如平台拒绝该参数，启动前设 `DISABLE_REVIEW_THINKING=false`，程序不会自动重发。其他模型不传此参数。仅验收最终正文，不保存推理文本。
+
+复核输出上限 `REVIEW_OUTPUT_TOKENS` 默认 256（可配 128–512）。先结算前一步输入及输出，已包含的推理 Token 不重复累加；若供应商报告更高总量，按较高值占用预算。缺少完整用量时保留预留量。扣除复核消息 UTF-8 字节估算后，剩余不足 128 则跳过请求、退回原文。总预算是本地调度限制，不保证网关严格执行输出上限。
+
+在线复杂讲解的网络超时默认 45 秒，独立复核默认 30 秒，短讲与检索改写保持 15 秒。可在启动前设置进程环境变量 `COMPLEX_TIMEOUT_SECONDS`、`REVIEW_TIMEOUT_SECONDS`（各 1–120 秒）。这是各阶段的网络超时，不是整次问答的总时限。超时不自动重试，未核验的讲解不展示。
+
 默认 `~/.local/share/TraceReview/`，内含 SQLite 及按随机文件名保存的 PDF。匿名会话有效期 24 小时，超期数据由后续请求或重启清理；清除浏览器 Cookie 会失去访问权。不要把它当作长期资料库。最近课程或课程页的垃圾桶按钮需再次确认，删除课程会移除该课文件、关联、作答、进度和用量。只有地图显示偏好保存在 localStorage。
 
 `.env.example` 为字段参考，程序读取进程环境，不自动加载该文件。`APP_MODE=local` 默认，`desktop` 限本地主机，`test` 供隔离测试并忽略真实 Key，`public` 需明确 HTTPS `ALLOWED_ORIGINS`，禁止用户上传，且不注册模型管理接口。`DATA_DIR` 可指定仓库以外的持久目录。请勿提交密钥、学习资料或数据库。

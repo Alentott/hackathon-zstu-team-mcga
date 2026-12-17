@@ -1,5 +1,6 @@
 """Bound the cost of a single authorized task, including unsuccessful attempts."""
 from collections.abc import Callable
+from dataclasses import replace
 from typing import NamedTuple
 
 from app.errors import ApiError
@@ -8,6 +9,7 @@ from app.providers.fake import FakeGateway
 from app.services import meter
 from app.services.budget import Budget, reserve_daily
 from app.services.ingest import revision as check_revision
+from app.services.claims import LectureRefusal
 from app.services.model_identity import classify_model_match, safe_finish, safe_model_id
 
 
@@ -22,6 +24,7 @@ class Attempt(NamedTuple):
     finish_reason: str | None
     requested_model: str | None
     protocol_stage: str | None = None
+    reported_total: int | None = None
 
 
 def available(settings, gateway) -> bool:
@@ -51,7 +54,7 @@ def attempt(gateway, task, validate: Callable, *, provider_scope="", approved_al
     try:
         result = gateway.generate(task)
     except GatewayError as exc:
-        return failed(exc.code, latency=exc.latency_ms)._replace(protocol_stage=exc.stage)
+        return failed(exc.code, exc.usage or unknown, exc.latency_ms)._replace(protocol_stage=exc.stage)
     except (TimeoutError, RateLimited, Unavailable) as exc:
         status = ("timeout" if isinstance(exc, TimeoutError) else
                   "rate_limited" if isinstance(exc, RateLimited) else "unavailable")
@@ -74,14 +77,22 @@ def attempt(gateway, task, validate: Callable, *, provider_scope="", approved_al
         status = "model_mismatch"
     elif finish != "stop":
         status = "truncated" if finish == "length" else "incomplete"
+    elif result.reasoning_only:
+        status = "reasoning_only"
     else:
         try:
             value = validate(result.text)
+        except LectureRefusal as refusal:
+            value = None
+            status = "model_insufficient" if refusal.code == "model_insufficient" else "rejected"
         except (ValueError, TypeError, RecursionError):
             value = None
-        status = "ok" if value is not None else "rejected"
+            status = "rejected"
+        else:
+            status = "ok" if value is not None else "rejected"
     provider_id = result.provider_request_id if status != "protocol_error" else None
-    return Attempt(value, status, usage, latency, actual, provider_id, kind, finish, requested)
+    return Attempt(value, status, usage, latency, actual, provider_id, kind, finish, requested,
+                   reported_total=result.reported_total)
 
 
 def invoke(db, cid, session_id, revision, settings, now, gateway, budget: Budget,
@@ -98,6 +109,11 @@ def invoke(db, cid, session_id, revision, settings, now, gateway, budget: Budget
         messages = serialized_messages(task)
     except GatewayError as exc:
         return None, exc.code, zero
+    if task.stage == "review":
+        cap = budget.review_cap(messages, task.max_output_tokens)
+        if not cap:
+            return None, "review_budget", zero
+        task = replace(task, max_output_tokens=cap)
     if (not budget.reserve(messages, input_cap, task.max_output_tokens)
             or not reserve_daily(db, session_id, now, settings.session_daily_limit, settings.global_daily_limit)):
         return None, "budget_exhausted", zero
@@ -112,7 +128,7 @@ def invoke(db, cid, session_id, revision, settings, now, gateway, budget: Budget
                           approved_aliases=approved_aliases())
     finally:
         db.execute("BEGIN IMMEDIATE")
-    budget.settle(previous, outcome.usage)
+    budget.settle(previous, outcome.usage, outcome.reported_total)
     row = db.execute("SELECT revision FROM courses WHERE id=? AND session_id=? AND status='active'",
                      (cid, session_id)).fetchone()
     if not row:

@@ -1,0 +1,93 @@
+{
+  "synthetic": true,
+  "stage": "complex",
+  "evidence": [
+    {
+      "id": "e1",
+      "role": "textbook",
+      "quote": "栈遵循后进先出。"
+    },
+    {
+      "id": "e2",
+      "role": "textbook",
+      "quote": "普通队列遵循先进先出。"
+    }
+  ],
+  "cases": [
+    {
+      "name": "normal",
+      "content": "{\"status\":\"derived\",\"claims\":[{\"kind\":\"derived\",\"text\":\"栈采用后进先出。\",\"conditions\":[],\"evidence_ids\":[\"e1\"]},{\"kind\":\"derived\",\"text\":\"普通队列采用先进先出。\",\"conditions\":[],\"evidence_ids\":[\"e2\"]}]}",
+      "expected": "derived"
+    },
+    {
+      "name": "bom",
+      "content": "﻿{\"status\":\"derived\",\"claims\":[{\"kind\":\"derived\",\"text\":\"栈采用后进先出。\",\"conditions\":[],\"evidence_ids\":[\"e1\"]},{\"kind\":\"derived\",\"text\":\"普通队列采用先进先出。\",\"conditions\":[],\"evidence_ids\":[\"e2\"]}]}",
+      "expected": "derived"
+    },
+    {
+      "name": "fenced",
+      "content": "```json\n{\"status\":\"derived\",\"claims\":[{\"kind\":\"derived\",\"text\":\"栈采用后进先出。\",\"conditions\":[],\"evidence_ids\":[\"e1\"]},{\"kind\":\"derived\",\"text\":\"普通队列采用先进先出。\",\"conditions\":[],\"evidence_ids\":[\"e2\"]}]}\n```",
+      "expected": "derived"
+    },
+    {
+      "name": "extract",
+      "content": "{\"status\":\"derived\",\"claims\":[{\"kind\":\"derived\",\"text\":\"栈遵循后进先出。\",\"conditions\":[],\"evidence_ids\":[\"e1\"]},{\"kind\":\"derived\",\"text\":\"普通队列遵循先进先出。\",\"conditions\":[],\"evidence_ids\":[\"e2\"]}]}",
+      "expected": "quoted"
+    },
+    {
+      "name": "insufficient",
+      "content": "{\"status\":\"insufficient\",\"claims\":[]}",
+      "expected": "model_insufficient"
+    },
+    {
+      "name": "missing",
+      "content": "{\"status\":\"derived\",\"claims\":[{\"kind\":\"derived\",\"text\":\"栈采用后进先出。\",\"conditions\":[],\"evidence_ids\":[\"e1\"]}]}",
+      "expected": "reject"
+    },
+    {
+      "name": "wrong_direction",
+      "content": "{\"status\":\"derived\",\"claims\":[{\"kind\":\"derived\",\"text\":\"栈采用先进先出。\",\"conditions\":[],\"evidence_ids\":[\"e1\"]},{\"kind\":\"derived\",\"text\":\"普通队列采用先进先出。\",\"conditions\":[],\"evidence_ids\":[\"e2\"]}]}",
+      "expected": "reject"
+    },
+    {
+      "name": "duplicate_key",
+      "content": "{\"status\":\"derived\",\"claims\":[{\"kind\":\"derived\",\"text\":\"重复\",\"text\":\"栈采用后进先出。\",\"conditions\":[],\"evidence_ids\":[\"e1\"]},{\"kind\":\"derived\",\"text\":\"普通队列采用先进先出。\",\"conditions\":[],\"evidence_ids\":[\"e2\"]}]}",
+      "expected": "reject"
+    },
+    {
+      "name": "outside",
+      "content": "说明：{\"status\":\"derived\",\"claims\":[{\"kind\":\"derived\",\"text\":\"栈采用后进先出。\",\"conditions\":[],\"evidence_ids\":[\"e1\"]},{\"kind\":\"derived\",\"text\":\"普通队列采用先进先出。\",\"conditions\":[],\"evidence_ids\":[\"e2\"]}]}",
+      "expected": "reject"
+    },
+    {
+      "name": "more",
+      "content": "{\"status\":\"derived\",\"claims\":[{\"kind\":\"derived\",\"text\":\"栈采用后进先出。\",\"conditions\":[],\"evidence_ids\":[\"e1\"]},{\"kind\":\"derived\",\"text\":\"普通队列采用先进先出。\",\"conditions\":[],\"evidence_ids\":[\"e2\"]}]}{\"status\":\"derived\",\"claims\":[{\"kind\":\"derived\",\"text\":\"栈采用后进先出。\",\"conditions\":[],\"evidence_ids\":[\"e1\"]},{\"kind\":\"derived\",\"text\":\"普通队列采用先进先出。\",\"conditions\":[],\"evidence_ids\":[\"e2\"]}]}",
+      "expected": "reject"
+    },
+    {
+      "name": "unknown_id",
+      "content": "{\"status\":\"derived\",\"claims\":[{\"kind\":\"derived\",\"text\":\"栈采用后进先出。\",\"conditions\":[],\"evidence_ids\":[\"e1\"]},{\"kind\":\"derived\",\"text\":\"普通队列采用先进先出。\",\"conditions\":[],\"evidence_ids\":[\"e9\"]}]}",
+      "expected": "reject"
+    },
+    {
+      "name": "same_id",
+      "content": "{\"status\":\"derived\",\"claims\":[{\"kind\":\"derived\",\"text\":\"栈采用后进先出。\",\"conditions\":[],\"evidence_ids\":[\"e1\"]},{\"kind\":\"derived\",\"text\":\"普通队列采用先进先出。\",\"conditions\":[],\"evidence_ids\":[\"e1\"]}]}",
+      "expected": "reject"
+    },
+    {
+      "name": "reordered",
+      "content": "{\"status\":\"derived\",\"claims\":[{\"kind\":\"derived\",\"text\":\"普通队列采用先进先出。\",\"conditions\":[],\"evidence_ids\":[\"e2\"]},{\"kind\":\"derived\",\"text\":\"栈采用后进先出。\",\"conditions\":[],\"evidence_ids\":[\"e1\"]}]}",
+      "expected": "derived"
+    },
+    {
+      "name": "swapped",
+      "content": "{\"status\":\"derived\",\"claims\":[{\"kind\":\"derived\",\"text\":\"栈采用后进先出。\",\"conditions\":[],\"evidence_ids\":[\"e2\"]},{\"kind\":\"derived\",\"text\":\"普通队列采用先进先出。\",\"conditions\":[],\"evidence_ids\":[\"e1\"]}]}",
+      "expected": "reject"
+    },
+    {
+      "name": "no_claims",
+      "content": "{\"status\":\"derived\",\"claims\":[]}",
+      "expected": "reject"
+    }
+  ]
+}

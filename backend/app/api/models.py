@@ -142,6 +142,7 @@ MESSAGES = {
     "timeout": "请求超时，未自动重试。",
     "business_error": "平台返回业务错误，不能据此判定密钥无效。",
     "empty_content": "平台没有返回可用正文。",
+    "reasoning_only": "平台仅返回推理信息，没有最终正文。",
     "protocol_error": "返回格式不符合预期。",
     "truncated": "生成结果被截断。",
     "model_mismatch": "服务已响应，但返回模型未获确认。请核对服务商模型 ID。未启用此映射。",

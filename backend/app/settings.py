@@ -10,8 +10,8 @@ def _env(name: str, default: str = "") -> str:
     return os.getenv(name, default).strip()
 
 
-def _flag(name: str) -> bool:
-    value = _env(name, "false").lower()
+def _flag(name: str, default: str = "false") -> bool:
+    value = _env(name, default).lower()
     if value not in {"true", "false", "0", "1"}:
         raise ValueError(f"Invalid {name}")
     return value in {"true", "1"}
@@ -57,12 +57,24 @@ class Settings:
     review_model_id: str = field(default_factory=lambda: _env("REVIEW_MODEL_ID") or "Deepseek-v4.1-flash")
     review_enabled: bool = field(default_factory=lambda: _flag("REVIEW_ENABLED"))
     max_tokens_per_request: int = field(default_factory=lambda: _limit("MAX_TOKENS_PER_REQUEST", 2800))
+    complex_timeout_seconds: int = field(default_factory=lambda: _limit("COMPLEX_TIMEOUT_SECONDS", 45))
+    review_timeout_seconds: int = field(default_factory=lambda: _limit("REVIEW_TIMEOUT_SECONDS", 30))
+    review_output_tokens: int = field(default_factory=lambda: _limit("REVIEW_OUTPUT_TOKENS", 256))
+    disable_review_thinking: bool = field(default_factory=lambda: _flag("DISABLE_REVIEW_THINKING", "true"))
+    retrieval_engine: str = field(default_factory=lambda: _env("RETRIEVAL_ENGINE", "legacy"))
     session_daily_limit: int | None = None
     global_daily_limit: int | None = None
 
     def __post_init__(self):
+        if not 128 <= self.review_output_tokens <= 512:
+            raise ValueError("Invalid REVIEW_OUTPUT_TOKENS: expected 128–512")
+        for name in ("complex_timeout_seconds", "review_timeout_seconds"):
+            if not 1 <= getattr(self, name) <= 120:
+                raise ValueError(f"Invalid {name.upper()}: expected 1–120 seconds")
         if self.app_mode not in {"local", "desktop", "public", "test"}:
             raise ValueError("Invalid APP_MODE")
+        if self.retrieval_engine not in {"legacy", "v2"}:
+            raise ValueError("Invalid RETRIEVAL_ENGINE: expected legacy or v2")
         self.data_dir = Path(self.data_dir).expanduser().resolve()
         if self.data_dir.exists() and not self.data_dir.is_dir():
             raise ValueError("Invalid DATA_DIR")

@@ -109,7 +109,10 @@ def test_unverified_draft_never_visible(client, course, app, override):
     answer = ask(client, course, "解释测试状态")
     assert answer["route_reason"] == "rejected" and answer["status"] == "quoted"
     assert answer["claims"][0]["text"] == "当温度低于0℃时，测试状态是指未开启。"
-    assert "核验" in answer["notice"] and answer["usage"]["calls"] == 1
+    assert "教材原文" in answer["notice"] and answer["usage"]["calls"] == 1
+    leaked = override.get("text")
+    if isinstance(leaked, str) and leaked != answer["claims"][0]["text"]:
+        assert leaked not in answer["notice"] and leaked not in str(answer["claims"])
 
 
 def test_preserve_exact_conditions_and_exact_quotes(client, course, app):
@@ -152,6 +155,31 @@ def test_remote_failure_preserves_local_answer(client, course, app):
     answer = ask(client, course, "栈的顺序")
     assert answer["route_reason"] == "timeout" and "超时" in answer["notice"]
     assert answer["status"] == "quoted" and answer["claims"][0]["kind"] == "quote"
+    assert [task.timeout_ms for task in app.state.gateway.tasks] == [15000]
+
+
+def test_complex_timeout_stops_before_review(client, course, settings, app):
+    settings.review_enabled = True
+    fake = app.state.gateway
+    fake.responses.append(TimeoutError())
+    answer = ask(client, course, "比较栈与普通队列", "compare")
+    assert [(task.stage, task.timeout_ms) for task in fake.tasks] == [("complex", 45000)]
+    assert answer["status"] == "quoted" and "未进入复核" in answer["notice"]
+    assert answer["usage"]["calls"] == 1
+
+
+def test_review_timeout_is_independent_and_discards_draft(client, course, settings, app):
+    settings.review_enabled = True
+    settings.complex_timeout_seconds = 60
+    settings.review_timeout_seconds = 32
+    fake = app.state.gateway
+    fake.responses.extend([draft, TimeoutError()])
+    answer = ask(client, course, "比较栈与普通队列", "compare")
+    assert [(task.stage, task.timeout_ms) for task in fake.tasks] == [
+        ("complex", 60000), ("review", 32000)]
+    assert answer["status"] == "quoted" and "复核超时" in answer["notice"]
+    assert answer["usage"]["calls"] == 2
+    assert all(claim["kind"] == "quote" for claim in answer["claims"])
 
 
 @pytest.mark.parametrize("choice", ["动能", "未授权"])
@@ -193,6 +221,44 @@ def test_strict_json_and_coverage(client, course, app):
     for _ in range(2):
         answer = ask(client, course, "比较栈与普通队列", "compare")
         assert answer["route_reason"] == "rejected" and answer["status"] == "quoted"
+
+
+def test_adaptive_review_after_large_reasoning_charge(client, course, app, settings):
+    from dataclasses import replace
+
+    settings.review_enabled = True
+    settings.review_model_id = "Deepseek-v4.1-flash"
+    fake = app.state.gateway
+    fake.responses.extend([
+        lambda task: replace(draft(task), input_total=269, cached_input=0, output_total=1379),
+        lambda task: result(task, {"checks": [
+            {"index": i, "verdict": "supported", "reason_code": "ok"} for i in range(2)
+        ]}),
+    ])
+    answer = ask(client, course, "比较栈与普通队列", "compare")
+    assert answer["status"] == "derived" and answer["usage"]["calls"] == 2
+    assert fake.tasks[1].max_output_tokens == 256 and fake.tasks[1].disable_thinking
+    assert not fake.tasks[0].disable_thinking
+
+
+def test_review_skipped_when_provider_reports_larger_total(client, course, app, settings):
+    from dataclasses import replace
+
+    settings.review_enabled = True
+    fake = app.state.gateway
+    fake.responses.append(lambda task: replace(draft(task), reported_total=2750))
+    answer = ask(client, course, "比较栈与普通队列", "compare")
+    assert answer["status"] == "quoted" and answer["route_reason"] == "review_budget"
+    assert len(fake.tasks) == answer["usage"]["calls"] == 1
+
+
+def test_review_cap_uses_remaining_budget():
+    from app.services.budget import Budget
+
+    budget = Budget(max_tokens=2800, reserved=2100)
+    assert budget.review_cap("a" * 500, 256) == 200
+    assert budget.review_cap("a" * 572, 256) == 128
+    assert budget.review_cap("a" * 573, 256) == 0
 
 
 def test_review_quota_failure_never_caches_draft(client, course, app, settings):

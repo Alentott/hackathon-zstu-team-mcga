@@ -12,6 +12,8 @@ const failures: Record<string,string> = {
   auth_error:'认证失败', forbidden:'无访问权限', model_unavailable:'模型不可用', quota:'额度不足',
   protocol_error:'返回格式异常', business_error:'服务商返回错误', empty_content:'返回内容为空',
   truncated:'输出被截断', rejected:'内容未通过核验', model_mismatch:'返回模型与请求不符',
+  model_insufficient:'模型判断依据不足',
+  reasoning_only:'仅返回推理信息，缺少最终正文',
   incomplete:'生成未完成', stale_revision:'资料已更新，结果已丢弃', configuration_changed:'配置已更改，结果已丢弃',
 }
 

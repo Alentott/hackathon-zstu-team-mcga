@@ -84,8 +84,34 @@ def _usage(data: object) -> dict:
     usage = data if isinstance(data, dict) else {}
     details = usage.get("prompt_tokens_details")
     cached = details.get("cached_tokens") if isinstance(details, dict) else None
+    hits = usage.get("prompt_cache_hit_tokens")
+    if cached is None:
+        cached = hits
+    elif hits is not None and (type(hits) is not int or hits != cached):
+        cached = None
     # prompt_tokens already includes cached tokens.
     return normalize(usage.get("prompt_tokens"), cached, usage.get("completion_tokens"))
+
+
+def _reported_total(usage):
+    counts = [usage.get("total_tokens")]
+    inputs, outputs = usage.get("prompt_tokens"), usage.get("completion_tokens")
+    if all(type(n) is int and n >= 0 for n in (inputs, outputs)):
+        counts.append(inputs + outputs)
+    return max((n for n in counts if type(n) is int and n >= 0), default=None)
+
+
+def _final_text(content, latency, usage):
+    if isinstance(content, list):
+        if not content or not all(isinstance(part, dict) and part.get("type") == "text"
+                                  and isinstance(part.get("text"), str) for part in content):
+            raise GatewayError("protocol_error", latency, stage="content", usage=usage)
+        return "".join(part["text"] for part in content)
+    if content is None:
+        return ""
+    if not isinstance(content, str):
+        raise GatewayError("protocol_error", latency, stage="content", usage=usage)
+    return content
 
 
 class PlatformGateway:
@@ -151,24 +177,36 @@ class PlatformGateway:
             "stream": False,
             "max_tokens": task.max_output_tokens,
         }
+        if task.stage == "review" and task.disable_thinking and task.model_id.lower() in {
+            "deepseek-v4.1-flash", "deepseek-v4.1-flash-1017"
+        }:
+            payload["thinking"] = {"type": "disabled"}
         body, request_id, latency = self._request(
             "POST", "chat/completions", json=payload, timeout=task.timeout_ms / 1000,
         )
+        raw_usage = body.get("usage") if isinstance(body.get("usage"), dict) else {}
+        usage = _usage(raw_usage)
         choices = body.get("choices")
         if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
-            raise GatewayError("protocol_error", latency, stage="choices")
+            raise GatewayError("protocol_error", latency, stage="choices", usage=usage)
         choice = choices[0]
         message = choice.get("message")
-        if not isinstance(message, dict) or "content" not in message:
-            raise GatewayError("protocol_error", latency, stage="message")
-        text = message["content"]
-        if text is None or (isinstance(text, str) and not text.strip()):
-            raise GatewayError("empty_content", latency)
-        if not isinstance(text, str) or self._api_key in text:
-            raise GatewayError("protocol_error", latency, stage="content")
+        if not isinstance(message, dict):
+            raise GatewayError("protocol_error", latency, stage="message", usage=usage)
+        details = raw_usage.get("completion_tokens_details")
+        reasoning = details.get("reasoning_tokens") if isinstance(details, dict) else None
+        has_reasoning = bool(message.get("reasoning_content")) or (type(reasoning) is int and reasoning > 0)
+        if "content" not in message and not has_reasoning:
+            raise GatewayError("protocol_error", latency, stage="message", usage=usage)
+        text = _final_text(message.get("content"), latency, usage)
+        if not text.strip() and not has_reasoning and choice.get("finish_reason") == "stop":
+            raise GatewayError("empty_content", latency, usage=usage)
+        if self._api_key in text:
+            raise GatewayError("protocol_error", latency, stage="content", usage=usage)
         # The caller meters actual usage before rejecting aliases or incomplete results.
         return ModelResult(
             text=text, model_id=self._identifier(body.get("model"), latency),
             finish_reason=self._identifier(choice.get("finish_reason"), latency, _FINISH, stage="finish"),
-            provider_request_id=request_id, latency_ms=latency, **_usage(body.get("usage")),
+            provider_request_id=request_id, latency_ms=latency, **usage,
+            reasoning_only=has_reasoning and not text.strip(), reported_total=_reported_total(raw_usage),
         )

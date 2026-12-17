@@ -24,3 +24,18 @@ it.each([
   if(status==='derived')expect(screen.getByText('<b>推导</b>').children).toHaveLength(0)
   if(!data.evidence.length)expect(screen.queryByRole('button')).toBeNull()
 })
+
+it('shows the diagnosis code and not a model draft', () => {
+  const data: Answer = {
+    status:'quoted', request_id:'r', cache:'miss', route_reason:'rejected',
+    notice:'第 2 条讲解的依据未能核实，已显示教材原文。',
+    usage:{calls:1,input_total:1,cached_input:0,output_total:1,usage_state:'known'},
+    claims:[], evidence:[],
+    diagnosis:{outcome:'rejected', reason_code:'unknown_evidence', claim_index:1,
+      parser_mode:'raw', expected_count:2, actual_count:2},
+  }
+  render(<AnswerPanel data={data} view={vi.fn()}/>)
+  expect(screen.getByText('第 2 条讲解的依据未能核实，已显示教材原文。')).toBeDefined()
+  expect(screen.getByText('诊断码 unknown_evidence')).toBeDefined()
+  expect(screen.queryByText(/SECRET_DRAFT/)).toBeNull()
+})

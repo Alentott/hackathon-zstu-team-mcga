@@ -3,6 +3,7 @@
 import json
 import re
 import unicodedata
+from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -28,6 +29,80 @@ def parse_object(text):
     return data if isinstance(data, dict) else None
 
 
+class LectureRefusal(Exception):
+    """Active lecture refusal. Not a successful validate() result."""
+
+    def __init__(self, code: str):
+        self.code = code
+        super().__init__(code)
+
+
+@dataclass(frozen=True)
+class LectureReport:
+    outcome: str
+    reason_code: str | None = None
+    claim_index: int | None = None
+    parser_mode: str | None = None
+    expected_count: int | None = None
+    actual_count: int | None = None
+    decision: Decision | None = None
+    normalized: dict | None = None
+
+    def diagnosis(self):
+        if self.outcome == "accepted":
+            return None
+        return {
+            "outcome": "insufficient" if self.outcome == "insufficient" else "rejected",
+            "reason_code": self.reason_code,
+            "claim_index": self.claim_index,
+            "parser_mode": self.parser_mode,
+            "expected_count": self.expected_count,
+            "actual_count": self.actual_count,
+        }
+
+
+def _reject_constant(_value):
+    raise ValueError("non-finite")
+
+
+_FENCE = re.compile(r"^```(?:json)?\n(.*)\n```$", re.DOTALL)
+
+
+def parse_lecture_draft(text):
+    """Unwrap one explain/complex object. Review and rewrite stay on parse_object."""
+    if type(text) is not str or text == "":
+        return None, "empty_body", None
+    if len(text) > 8000:
+        return None, "too_long", None
+    mode = "bom" if text.startswith("\ufeff") else "raw"
+    body = text[1:] if mode == "bom" else text
+    body = body.strip()
+    if not body:
+        return None, "empty_body", mode
+    if body.startswith("```"):
+        match = _FENCE.fullmatch(body)
+        if match is None or body.count("```") != 2:
+            return None, "json_invalid", "fenced"
+        body = match.group(1).strip()
+        mode = "fenced"
+        if not body:
+            return None, "empty_body", mode
+    try:
+        data, end = json.JSONDecoder(
+            object_pairs_hook=_unique_fields, parse_constant=_reject_constant,
+        ).raw_decode(body)
+    except RecursionError:
+        return None, "json_invalid", mode
+    except ValueError as exc:
+        code = "duplicate_key" if str(exc) == "Duplicate JSON key" else "json_invalid"
+        return None, code, mode
+    if body[end:].strip():
+        return None, "json_invalid", mode
+    if not isinstance(data, dict):
+        return None, "root_not_object", mode
+    return data, None, mode
+
+
 class _DraftClaim(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     kind: Literal["derived"]
@@ -40,6 +115,12 @@ class _Draft(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     status: Literal["derived"]
     claims: list[_DraftClaim] = Field(min_length=1, max_length=4)
+
+
+class _Insufficient(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    status: Literal["insufficient"]
+    claims: list[str] = Field(max_length=0)
 
 
 _UNSAFE = re.compile(
@@ -68,57 +149,132 @@ _CONDITION = re.compile(r"^(当[^，。]+时|如果[^，。]+|若[^，。]+)，(
 _DEFINITION = re.compile(r"([\u3400-\u9fffA-Za-z0-9]{1,32}?)(是指|指的是)(.+)")
 
 
-def _restatement(quote, text, conditions):
+def _semantic(quote, text, conditions):
+    if not safe_text(quote) or not safe_text(text) or any(not safe_text(item) for item in conditions):
+        return "unsafe_text"
+    if quote == text:
+        return "exact" if not conditions else "condition_mismatch"
     before, after = quote.removesuffix("。"), text.removesuffix("。")
     if condition := _CONDITION.fullmatch(before):
         prefix, before = condition.groups()
         if not conditions:
             if not after.startswith(prefix + "，"):
-                return False
+                return "condition_mismatch"
             after = after[len(prefix) + 1:]
         elif conditions != [prefix]:
-            return False
+            return "condition_mismatch"
         elif before == after:
-            # The premise moved into the conditions field; nothing was lost.
-            return True
+            return "derived"
     elif conditions:
-        return False
+        return "condition_mismatch"
     if after in _RULES.get(before, ()):
-        return True
+        return "derived"
     if match := _DEFINITION.fullmatch(before):
         subject, verb, definition = match.groups()
         if re.search(r"不|未|非|无|仅|只|若|如果|除非", subject):
-            return False
+            return "restatement_unverified"
         replacement = "指的是" if verb == "是指" else "是指"
-        return after == subject + replacement + definition
-    return False
+        if after == subject + replacement + definition:
+            return "derived"
+    return "restatement_unverified"
 
 
-def verify_draft(data, items, stage):
-    """Validate every claim against one current span, rejecting partial drafts."""
+def _restatement(quote, text, conditions):
+    return _semantic(quote, text, conditions) == "derived"
+
+
+def _known_subset(claims, items):
+    allowed = {row["id"] for row in items if row.get("role") == "textbook" and type(row.get("id")) is str}
+    seen = set()
+    for claim in claims:
+        try:
+            row = _DraftClaim.model_validate(claim)
+        except ValueError:
+            return False
+        eid = row.evidence_ids[0]
+        if eid not in allowed or eid in seen:
+            return False
+        seen.add(eid)
+    return True
+
+
+def _rejected(code, items, mode, index=None, actual=None):
+    return LectureReport("rejected", code, index, mode, len(items), actual)
+
+
+def assess_lecture(data, items, stage, parser_mode="raw"):
+    """One primary reason. Accepted reports carry the normalized object, not the raw text."""
+    expected = len(items)
+    limit = 2 if stage == "explain" else 4
+    status = data.get("status") if isinstance(data, dict) else None
+    if type(status) is not str or status not in {"derived", "insufficient"}:
+        return _rejected("unsupported_status", items, parser_mode)
+    if status == "insufficient":
+        try:
+            _Insufficient.model_validate(data)
+        except ValueError:
+            return _rejected("schema_invalid", items, parser_mode, actual=0)
+        return LectureReport("insufficient", "model_insufficient", None, parser_mode, expected, 0)
+    claims = data.get("claims")
+    if set(data) != {"status", "claims"} or type(claims) is not list:
+        return _rejected("schema_invalid", items, parser_mode)
+    if expected > limit or expected < 1:
+        return _rejected("claim_count_mismatch", items, parser_mode, actual=len(claims))
+    if claims == []:
+        return _rejected("claim_count_mismatch", items, parser_mode, actual=0)
+    if len(claims) < expected and _known_subset(claims, items):
+        return _rejected("missing_evidence", items, parser_mode, actual=len(claims))
+    if len(claims) != expected:
+        return _rejected("claim_count_mismatch", items, parser_mode, actual=len(claims))
     try:
         draft = _Draft.model_validate(data)
     except ValueError:
-        return None
-    if len(draft.claims) != len(items) or len(items) > (2 if stage == "explain" else 4):
-        return None
-    remaining = {e["id"]: e["quote"] for e in items if e["role"] == "textbook"}
-    claims = []
+        return _rejected("schema_invalid", items, parser_mode, actual=len(claims))
+    by_id = {}
+    for item in items:
+        by_id.setdefault(item.get("id"), item)
+    seen = set()
+    built = []
     derived = False
-    for claim in draft.claims:
-        quote = remaining.pop(claim.evidence_ids[0], None)
-        if not quote or not safe_text(quote) or not safe_text(claim.text):
-            return None
-        if quote == claim.text and not claim.conditions:
-            claims.append(claim.model_dump() | {"kind": "quote", "text": quote})
-        elif _restatement(quote, claim.text, claim.conditions):
+    for index, claim in enumerate(draft.claims):
+        eid = claim.evidence_ids[0]
+        item = by_id.get(eid)
+        if item is None:
+            return _rejected("unknown_evidence", items, parser_mode, index, len(claims))
+        if item.get("role") != "textbook":
+            return _rejected("invalid_role", items, parser_mode, index, len(claims))
+        if eid in seen:
+            return _rejected("duplicate_evidence", items, parser_mode, index, len(claims))
+        seen.add(eid)
+        kind = _semantic(item["quote"], claim.text, claim.conditions)
+        if kind == "exact":
+            built.append(claim.model_dump() | {"kind": "quote", "text": item["quote"]})
+        elif kind == "derived":
             derived = True
-            claims.append(claim.model_dump())
+            built.append(claim.model_dump())
         else:
-            return None
+            return _rejected(kind, items, parser_mode, index, len(claims))
+    required = {row["id"] for row in items if row.get("role") == "textbook"}
+    if seen != required:
+        return _rejected("missing_evidence", items, parser_mode, actual=len(seen))
     if derived:
-        return Decision("derived", "grounded_explanation", "AI 辅助推导，请结合条件和教材原文核验。", items, claims)
-    return Decision("quoted", "verified_extract", "仅展示所选教材原文，请结合上下文核对。", items, claims)
+        decision = Decision("derived", "grounded_explanation", "AI 辅助推导，请结合条件和教材原文核验。", items, built)
+    else:
+        decision = Decision("quoted", "verified_extract", "仅展示所选教材原文，请结合上下文核对。", items, built)
+    return LectureReport("accepted", None, None, parser_mode, expected, len(built), decision, data)
+
+
+def inspect_lecture(text, items, stage):
+    data, code, mode = parse_lecture_draft(text)
+    if code:
+        return _rejected(code, items, mode)
+    return assess_lecture(data, items, stage, mode)
+
+
+def verify_draft(data, items, stage):
+    """Cache and older callers only see an accepted decision. Refusals stay None."""
+    report = assess_lecture(data, items, stage)
+    return report.decision if report.outcome == "accepted" else None
 
 
 def validate_claims(claims: list[dict], selected: list[dict], *, reproduced=()) -> bool:

@@ -12,11 +12,13 @@ def cache_key(session_id, cid, body, evidence, plan, templates, settings, altern
     # Never serialize the settings object or credentials, even into a digest.
     scope = provider_scope(settings.model_base_url)
     parts = [
-        "grounded-v2", session_id, cid, body.revision, body.question, body.intent, body.concept_id,
+        "grounded-v3", session_id, cid, body.revision, body.question, body.intent, body.concept_id,
         [(e["id"], e["source_id"], e["version"], e["role"], e["quote"]) for e in evidence],
         alternatives, plan.stage, plan.model, plan.caps, templates,
         settings.app_mode, settings.model_base_url, settings.model_id, settings.fast_model_id,
         settings.reasoning_model_id, settings.review_enabled, settings.review_model_id,
+        settings.review_output_tokens, settings.disable_review_thinking,
+        settings.retrieval_engine,
         settings.max_tokens_per_request, settings.session_daily_limit, settings.global_daily_limit,
         policy_digest(scope, approved_aliases()),
     ]

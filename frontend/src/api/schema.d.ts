@@ -513,6 +513,7 @@ export interface components {
             cache: "hit" | "miss" | "bypass";
             /** Claims */
             claims: components["schemas"]["Claim"][];
+            diagnosis?: components["schemas"]["LectureDiagnosis"] | null;
             /** Evidence */
             evidence: components["schemas"]["Evidence"][];
             /** Notice */
@@ -773,6 +774,27 @@ export interface components {
             build: string;
             /** Status */
             status: string;
+        };
+        /** LectureDiagnosis */
+        LectureDiagnosis: {
+            /** Actual Count */
+            actual_count?: number | null;
+            /** Claim Index */
+            claim_index?: number | null;
+            /** Expected Count */
+            expected_count?: number | null;
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "rejected" | "insufficient";
+            /** Parser Mode */
+            parser_mode?: ("raw" | "bom" | "fenced") | null;
+            /**
+             * Reason Code
+             * @enum {string}
+             */
+            reason_code: "empty_body" | "too_long" | "json_invalid" | "duplicate_key" | "root_not_object" | "schema_invalid" | "unsupported_status" | "claim_count_mismatch" | "unknown_evidence" | "duplicate_evidence" | "missing_evidence" | "invalid_role" | "unsafe_text" | "condition_mismatch" | "restatement_unverified" | "model_insufficient";
         };
         /** Link */
         Link: {

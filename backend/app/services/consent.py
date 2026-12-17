@@ -25,7 +25,8 @@ def consent(request, cid, settings, nonce, body, items, calls=1, terms=None):
     fields = body.model_dump(exclude={"allow_remote", "consent_token"})
     snippets = [item["quote"] for item in items]
     payload = [request.state.session_id, cid, request.scope["path"], key, fields,
-               [(item["id"], item["quote"]) for item in items], calls, terms]
+               [(item["id"], item["quote"]) for item in items], calls, terms,
+               settings.retrieval_engine]
     token = hmac.digest(nonce, json.dumps(payload, sort_keys=True).encode(), "sha256").hex()
     if body.allow_remote:
         if not hmac.compare_digest(token, body.consent_token or ""):

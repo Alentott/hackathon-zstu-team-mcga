@@ -9,7 +9,9 @@ from app.providers.base import ModelTask
 from app.repositories.courses import require_course
 from app.services import answer_cache, meter
 from app.services.budget import Budget
-from app.services.claims import calculate, parse_object, safe_text, verify_draft
+from app.services.claims import (
+    LectureRefusal, calculate, inspect_lecture, parse_object, safe_text, verify_draft,
+)
 from app.services.evidence_gate import Decision, check_specifics, insufficient, practice, quoted
 from app.services.ingest import revision
 from app.services.search import evidence, normalize_for_search, search
@@ -227,13 +229,37 @@ def _cached_answer(raw, items, options, selected, settings):
 
 
 _FAILURES = {
+    "reasoning_only": "只返回了推理信息，缺少最终正文",
+    "review_budget": "剩余预算不足，未发送复核请求",
     "call_limit": "已达每问两次调用上限",
     "budget_exhausted": "额度或单次预算不足", "timeout": "超时", "rate_limited": "请求过于频繁",
     "rejected": "未通过证据核验", "auth_error": "认证失败", "forbidden": "权限不足",
     "model_unavailable": "模型不可用", "quota": "供应商额度不足", "business_error": "服务返回错误",
     "protocol_error": "响应格式异常", "empty_content": "响应为空", "model_mismatch": "返回模型未获确认",
     "truncated": "输出被截断", "incomplete": "响应不完整", "configuration_changed": "配置已更改",
+    "model_insufficient": "判断现有片段不足",
 }
+
+_FORMAT_CODES = frozenset({
+    "empty_body", "too_long", "json_invalid", "duplicate_key", "root_not_object",
+    "schema_invalid", "unsupported_status", "claim_count_mismatch",
+})
+
+
+def lecture_notice(report):
+    if report.reason_code in _FORMAT_CODES:
+        return "讲解格式无法核对，已显示教材原文。"
+    if report.reason_code == "missing_evidence" and report.claim_index is None:
+        return "有教材依据未被逐条对应，已显示教材原文。"
+    if report.claim_index is None:
+        return "讲解依据未能核实，已显示教材原文。"
+    return f"第 {report.claim_index + 1} 条讲解的依据未能核实，已显示教材原文。"
+
+
+def visible_diagnosis(app_mode, report):
+    if app_mode == "public" or report is None or report.outcome == "accepted":
+        return None
+    return report.diagnosis()
 
 
 def route(db, cid, session_id, body, request_id, settings, now, gateway=None, *, decision=None):
@@ -244,14 +270,14 @@ def route(db, cid, session_id, body, request_id, settings, now, gateway=None, *,
     if decision is None:
         decision = decide(db, cid, body.question, body.intent)
     if decision.route_reason != "textbook" or body.intent not in ("compare", "explain"):
-        return decision, "bypass", _NO_USAGE
+        return decision, "bypass", _NO_USAGE, None
     if body.allow_remote is not True or not available(settings, gateway):
         if re.search(r"生成|写一篇|编写|编个|编一", body.question):
             decision = Decision("unavailable", "generation_disabled", "未启用生成，以下仅提供原文。", decision.evidence)
         else:
             decision.route_reason = "local_only"
             decision.notice = "本地检索，未使用在线模型。以下为教材原文。"
-        return decision, "bypass", _NO_USAGE
+        return decision, "bypass", _NO_USAGE, None
 
     items = decision.evidence
     options = _alternatives(db, cid, body.question, items)
@@ -266,25 +292,41 @@ def route(db, cid, session_id, body, request_id, settings, now, gateway=None, *,
     except (OSError, UnicodeError):
         decision.route_reason = "unavailable"
         decision.notice = "在线讲解模板不可用，以下为教材原文。"
-        return decision, "bypass", _NO_USAGE
+        return decision, "bypass", _NO_USAGE, None
     key = answer_cache.cache_key(session_id, cid, body, items, selected, templates, settings, options)
     cached = answer_cache.read(db, cid, body.revision, key, now)
     if cached and (answer := _cached_answer(cached, items, options, selected, settings)):
-        return answer, "hit", _NO_USAGE
+        return answer, "hit", _NO_USAGE, None
 
     budget = Budget(settings.max_tokens_per_request)
     usages = []
-    saved = {"rewrite": None, "review": None}
+    saved = {"rewrite": None, "draft": None, "review": None}
+    reports = []
 
     def run(step, payload, validate):
-        task = ModelTask(request_id, step.stage, step.model, f"{step.stage}.v1", payload, step.caps[1], 15000)
+        timeout_seconds = {
+            "complex": settings.complex_timeout_seconds,
+            "review": settings.review_timeout_seconds,
+        }.get(step.stage, 15)
+        task = ModelTask(request_id, step.stage, step.model, f"{step.stage}.v1", payload,
+                         step.caps[1], timeout_seconds * 1000,
+                         disable_thinking=step.stage == "review" and settings.disable_review_thinking)
 
         def check(text):
+            if step.stage in {"explain", "complex"}:
+                report = inspect_lecture(text, items, step.stage)
+                reports.append(report)
+                if report.outcome == "accepted":
+                    saved["draft"] = report.normalized
+                    return report.decision
+                if report.outcome == "insufficient":
+                    raise LectureRefusal("model_insufficient")
+                return None
             data = parse_object(text)
             value = validate(data)
             if not value:
                 return None
-            saved["draft" if step == selected else step.stage] = data
+            saved[step.stage] = data
             return value
 
         value, status, usage = invoke(db, cid, session_id, body.revision, settings, now, gateway,
@@ -292,11 +334,23 @@ def route(db, cid, session_id, body, request_id, settings, now, gateway=None, *,
         usages.append(usage)
         return value, status
 
-    def fallback(stage, status):
+    def fallback(stage, status, report=None):
         decision.route_reason = status
         decision.notice = f"在线{stage}{_FAILURES.get(status, '暂不可用')}，仅展示教材原文。"
+        if status == "timeout":
+            if stage == "讲解" and selected.stage == "complex":
+                decision.notice = "在线复杂讲解超时，未进入复核。未自动重试，仅展示教材原文。"
+            elif stage == "复核":
+                decision.notice = "在线复核超时，讲解未通过核验。未自动重试，仅展示教材原文。"
+        elif report and report.outcome == "insufficient":
+            decision.status = "insufficient"
+            decision.route_reason = "model_insufficient"
+            decision.notice = "模型判断现有片段不足以回答，已显示教材原文。"
+        elif report and report.outcome == "rejected" and status == "rejected":
+            decision.notice = lecture_notice(report)
         usage = combine_usage(usages)
-        return decision, "miss" if usage["calls"] else "bypass", usage
+        shown = report if report and report.outcome != "accepted" else None
+        return decision, "miss" if usage["calls"] else "bypass", usage, visible_diagnosis(settings.app_mode, shown)
 
     if options:
         rewrite = Plan("rewrite", "ambiguous_alias", settings.fast_model_id, (300, 60))
@@ -311,15 +365,17 @@ def route(db, cid, session_id, body, request_id, settings, now, gateway=None, *,
     ]}
     answer, status = run(selected, payload, lambda data: verify_draft(data, items, selected.stage))
     if not answer:
-        return fallback("讲解", status)
+        report = reports[-1] if reports else None
+        return fallback("讲解", status, report)
     pairs = _review_pairs(answer, selected, settings)
     if pairs:
         if options:
             return fallback("复核", "call_limit")
-        review = Plan("review", "independent_review", settings.review_model_id, (600, 80))
+        review = Plan("review", "independent_review", settings.review_model_id,
+                      (900, settings.review_output_tokens))
         passed, status = run(review, {"pairs": pairs}, lambda data: _approved(data, pairs))
         if not passed:
             return fallback("复核", status)
 
     answer_cache.write(db, cid, body.revision, key, json.dumps(saved, ensure_ascii=False), now)
-    return answer, "miss", combine_usage(usages)
+    return answer, "miss", combine_usage(usages), None

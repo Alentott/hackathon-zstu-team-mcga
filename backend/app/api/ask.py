@@ -57,6 +57,20 @@ class AskUsage(Counts):
     usage_state: Literal["known", "unknown"]
 
 
+class LectureDiagnosis(BaseModel):
+    outcome: Literal["rejected", "insufficient"]
+    reason_code: Literal[
+        "empty_body", "too_long", "json_invalid", "duplicate_key", "root_not_object",
+        "schema_invalid", "unsupported_status", "claim_count_mismatch",
+        "unknown_evidence", "duplicate_evidence", "missing_evidence", "invalid_role",
+        "unsafe_text", "condition_mismatch", "restatement_unverified", "model_insufficient",
+    ]
+    claim_index: int | None = None
+    parser_mode: Literal["raw", "bom", "fenced"] | None = None
+    expected_count: int | None = None
+    actual_count: int | None = None
+
+
 class AskResult(BaseModel):
     remote_preview: RemotePreview | None = None
     request_id: str
@@ -67,6 +81,7 @@ class AskResult(BaseModel):
     route_reason: str
     cache: Literal["hit", "miss", "bypass"]
     usage: AskUsage
+    diagnosis: LectureDiagnosis | None = None
 
 
 class Totals(Counts):
@@ -115,14 +130,14 @@ def ask(cid: str, body: AskInput, request: Request, db: sqlite3.Connection = Dep
                 preview = consent(request, cid, settings, nonce, body, decision.evidence, 2)
             elif body.allow_remote and settings.app_mode != "test" and body.consent_token:
                 raise ApiError(409, "PREVIEW_CHANGED", "可用依据已变化，请重新查证")
-        result, cache, usage = route(
+        result, cache, usage, diagnosis = route(
             db, cid, request.state.session_id, body, request.state.request_id,
             settings, state.clock(), gateway, decision=decision,
         )
     # Network attempts release the write lock. Never serve a superseded result.
     revision(db, cid, body.revision)
     return AskResult(request_id=request.state.request_id, cache=cache, usage=usage,
-                     remote_preview=preview, **vars(result))
+                     remote_preview=preview, diagnosis=diagnosis, **vars(result))
 
 
 @router.get("/courses/{cid}/usage")

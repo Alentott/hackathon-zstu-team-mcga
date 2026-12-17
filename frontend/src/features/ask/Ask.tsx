@@ -12,6 +12,7 @@ export function AnswerPanel({data,view}:{data:Answer,view:(id:string)=>void}) {
   return <section className="stack" aria-live="polite">
     <h3>{labels[data.status]}</h3>
     {data.notice&&<p className="note">{data.notice}</p>}
+    {data.diagnosis?.reason_code&&<p className="muted">诊断码 {data.diagnosis.reason_code}</p>}
     {data.claims.filter(c=>c.kind==='derived').map((c,i)=><div key={i}>
       {c.conditions.length>0&&<p className="muted">条件：{c.conditions.join('；')}</p>}
       <p>{c.text}</p>

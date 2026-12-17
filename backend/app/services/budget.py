@@ -19,9 +19,15 @@ class Budget:
         self.attempts += 1
         return True
 
-    def settle(self, previous: int, usage: dict):
+    def review_cap(self, serialized: str, ceiling: int) -> int:
+        remaining = min(2800, self.max_tokens) - self.reserved - len(serialized.encode("utf-8"))
+        return min(ceiling, remaining) if remaining >= 128 else 0
+
+    def settle(self, previous: int, usage: dict, reported_total: int | None = None):
         if usage["usage_state"] == "known":
             self.reserved = previous + usage["input_total"] + usage["output_total"]
+        if type(reported_total) is int and reported_total > 0:
+            self.reserved = max(self.reserved, previous + reported_total)
 
 
 def reserve_daily(db, session_id, now, session_limit, global_limit) -> bool:

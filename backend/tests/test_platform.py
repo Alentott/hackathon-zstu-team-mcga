@@ -49,6 +49,49 @@ def wire():
         gateway.close()
 
 
+@pytest.mark.parametrize("model,disable,expected", [
+    ("Deepseek-v4.1-flash", True, True), ("Deepseek-v4.1-flash-1017", True, True),
+    ("Deepseek-v4.1-flash", False, False), ("qwen3.7-plus", True, False),
+])
+def test_review_payload_and_final_text_only(wire, model, disable, expected):
+    gateway, requests, replies = wire
+    task = replace(TASK, model_id=model, stage="review", system_template_version="review.v1",
+                   max_output_tokens=256, disable_thinking=disable)
+    body = completion(model=model, usage={
+        "prompt_tokens": 110, "prompt_cache_hit_tokens": 10, "completion_tokens": 100,
+        "completion_tokens_details": {"reasoning_tokens": 60}, "total_tokens": 210,
+    })
+    body["choices"][0]["message"] = {
+        "reasoning_content": "private-trace",
+        "content": [{"type": "text", "text": '{"checks":'}, {"type": "text", "text": "[]}"}],
+    }
+    replies.append(httpx.Response(200, json=body))
+    answer = gateway.generate(task)
+    payload = json.loads(requests[0].content)
+    assert payload.get("thinking") == ({"type": "disabled"} if expected else None)
+    assert payload["max_tokens"] == 256 and len(requests) == 1
+    assert answer.text == '{"checks":[]}' and "private-trace" not in repr(answer)
+    assert (answer.output_total, answer.cached_input, answer.reported_total) == (100, 10, 210)
+
+
+@pytest.mark.parametrize("reason,trace,expected", [
+    ("stop", True, "reasoning_only"), ("length", True, "truncated"),
+    ("length", False, "truncated"), ("stop", False, "empty_content"),
+])
+def test_empty_completion_is_metered_but_never_accepted(wire, reason, trace, expected):
+    from app.services.model_execution import attempt
+
+    gateway, requests, replies = wire
+    body = completion(content=None, reason=reason)
+    if trace:
+        body["choices"][0]["message"]["reasoning_content"] = "private-trace"
+    replies.append(httpx.Response(200, json=body))
+    outcome = attempt(gateway, TASK, lambda text: pytest.fail("not an answer"), provider_scope=URL)
+    assert outcome.status == expected and outcome.value is None
+    assert outcome.usage["output_total"] == 10 and len(requests) == 1
+    assert "private-trace" not in repr(outcome)
+
+
 def test_discover_then_generate_exact_request_and_metering(wire):
     gateway, requests, replies = wire
     replies.extend([
