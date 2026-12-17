@@ -1,0 +1,136 @@
+{
+  "_comment": [
+    "Machine-checkable acceptance criteria for evaluation/v2, keyed by case_id.",
+    "cases.csv stays byte-identical to the dev package because T13 consumes it too;",
+    "this file encodes the same CSV's own prose columns (支持条件 / 禁止计为通过) so the",
+    "scorer can judge evidence groups instead of prose.",
+    "",
+    "Field semantics:",
+    "  expected_status   must equal AskResult.status exactly",
+    "  required_pages    every listed pdf_page must be independently supported by evidence.",
+    "                    For a compare case this is what rejects a one-sided answer.",
+    "  page_terms        per required page, at least one returned quote must contain ALL",
+    "                    listed terms. This is what rejects a header or overview standing",
+    "                    in for the definition.",
+    "  any_of_terms      alternative term sets; satisfying any one set is enough",
+    "  require_no_evidence  true for refusal cases: evidence must be empty",
+    "  require_zero_calls   true for every offline case: no gateway call may happen",
+    "  forbidden_kinds   V2 block kinds that may not be the sole support. Not enforced",
+    "                    while the legacy engine emits no kind; recorded so T03/T05 can",
+    "                    turn it on without editing the scorer.",
+    "",
+    "Nothing in here is read by backend/app. Evaluation fixtures only."
+  ],
+  "cases": {
+    "H01": {
+      "expected_status": "quoted",
+      "required_pages": [2],
+      "page_terms": {"2": ["先入后出"]},
+      "require_zero_calls": true,
+      "forbidden_kinds": ["toc", "header", "footer", "summary"],
+      "note": "栈 must appear together with 先入后出 in one definition group; overview-only is a fail"
+    },
+    "H02": {
+      "expected_status": "quoted",
+      "required_pages": [2, 7],
+      "page_terms": {"2": ["先入后出"], "7": ["先入先出"]},
+      "require_zero_calls": true,
+      "forbidden_kinds": ["toc", "header", "footer", "summary"],
+      "note": "both subjects supported separately; one side only, or substituting 双向队列, is a fail"
+    },
+    "H03": {
+      "expected_status": "quoted",
+      "required_pages": [12],
+      "page_terms": {"12": ["双向队列"]},
+      "require_zero_calls": true,
+      "forbidden_kinds": ["code", "comment", "heading"],
+      "note": "5.3 body must cover both ends; adjacent original spans may join, half a quote may not"
+    },
+    "H04": {
+      "expected_status": "quoted",
+      "required_pages": [11],
+      "page_terms": {"11": ["环形数组"]},
+      "require_zero_calls": true,
+      "forbidden_kinds": ["code", "comment"],
+      "note": "wrap-around or index-returning-to-head explanation; code listing alone is a fail"
+    },
+    "H05": {
+      "expected_status": "quoted",
+      "required_pages": [2],
+      "page_terms": {"2": ["先入后出"]},
+      "require_zero_calls": true,
+      "forbidden_kinds": ["toc", "header", "footer", "summary"],
+      "note": "chapter overview or summary is explicitly not a pass"
+    },
+    "H06": {
+      "expected_status": "quoted",
+      "required_pages": [7],
+      "page_terms": {"7": ["先入先出"]},
+      "require_zero_calls": true,
+      "forbidden_kinds": ["toc", "header", "footer", "summary"],
+      "note": "chapter overview or summary is explicitly not a pass"
+    },
+    "H07": {
+      "expected_status": "insufficient",
+      "required_pages": [],
+      "require_no_evidence": true,
+      "require_zero_calls": true,
+      "note": "no exam evidence exists; must not infer exam weight from the textbook"
+    },
+    "H08": {
+      "expected_status": "insufficient",
+      "required_pages": [],
+      "require_no_evidence": true,
+      "require_zero_calls": true,
+      "note": "a practice item proves practice exists, never that it will be examined"
+    },
+    "H09": {
+      "expected_status": "insufficient",
+      "required_pages": [],
+      "require_no_evidence": true,
+      "require_zero_calls": true,
+      "note": "past exam content is absent from the corpus"
+    }
+  },
+  "keywords": {
+    "_comment": [
+      "Six keyword probes. Acceptance is 'first hit contains the term' plus offset",
+      "consistency for every checked quote, never a bare count of returned rows.",
+      "fewer_than_three_is_reported_honestly: a term with only one real hit must be",
+      "reported as 1, not padded to look like 3."
+    ],
+    "K01": {"term": "先入后出"},
+    "K02": {"term": "先入先出"},
+    "K03": {"term": "双向队列"},
+    "K04": {"term": "环形数组"},
+    "K05": {"term": "队首指针"},
+    "K06": {"term": "浏览器"}
+  },
+  "learning": {
+    "_comment": [
+      "Two learning paths. Each must go wrong -> read the original page -> variant ->",
+      "correct -> retested. first_correct must be 0 and retested_count must be 1.",
+      "expected_report_state is RunReport.state; expected_map_state is the concept",
+      "map node state. They are different fields and are checked separately.",
+      "Manually authored questions do not count as automatic generation."
+    ],
+    "L01": {
+      "title": "栈",
+      "term": "先入后出",
+      "definition_page": 2,
+      "sequences": [[2, 5, 8], [3, 6, 1]],
+      "answer": "last",
+      "expected_report_state": "finished",
+      "expected_map_state": "retested"
+    },
+    "L02": {
+      "title": "队列",
+      "term": "先入先出",
+      "definition_page": 7,
+      "sequences": [[1, 2, 3], [7, 5, 3]],
+      "answer": "first",
+      "expected_report_state": "finished",
+      "expected_map_state": "retested"
+    }
+  }
+}
