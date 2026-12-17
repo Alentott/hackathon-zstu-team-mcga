@@ -76,17 +76,37 @@ _FORMULA = re.compile(rf"[{_MATH_CHARS}]\s*[（(][^（）()]{{1,16}}[）)]")
 _BRACKET = re.compile(r"[（(]([^（）()]{1,64})[）)]")
 
 _ASPECTS = (
+    # 区别/比较 outrank 是什么: "栈和队列的区别是什么" asks for a difference,
+    # not a definition. Order stays first (先入后出 questions are order probes).
     ("order", ("先入后出", "后进先出", "先进先出", "先入先出", "先来后到",
                "入栈", "出栈", "入队", "出队", "顺序")),
     ("complexity", ("时间复杂度", "空间复杂度", "复杂度", "效率")),
-    ("definition", ("什么是", "是什么", "的定义", "含义", "什么叫", "意义")),
     ("difference", ("区别", "差异", "异同", "对比", "比较", "不同")),
+    ("definition", ("什么是", "是什么", "的定义", "含义", "什么叫", "意义")),
     ("attribute", ("属性", "特点", "性质", "特征", "作用")),
 )
 
 # Condition markers that must survive as constraints.
 _CONDITION = re.compile(
     r"(?:当|在|如果|若)?([\u4e00-\u9fffA-Za-z0-9]{2,12}?)(?:时|的时候|情况下|中)"
+)
+
+# Characters that bind with 时 into one word (瞬时, 用时, 临时, 按时, 小时 …).
+# A 时 right after one of these is inside a word, not a condition marker.
+_TIME_BOUND_PREFIX = "瞬即临用按及常平小"
+
+# Question scaffolding may never leak into a captured constraint.
+_SHELL_WORDS = ("什么", "多少", "怎么", "怎样", "哪", "是否", "是")
+
+# Values followed by a unit are useful constraints (200 米, 60 km/h …).
+_MEASURE = re.compile(
+    r"(\d+(?:\.\d+)?)\s*("
+    r"千米|公里|厘米|毫米|分米|微米|米|"
+    r"千克|公斤|毫克|克|"
+    r"分钟|毫秒|秒|小时|"
+    r"km/h|km|cm|mm|kg|mg|m|s|h|"
+    r"吨|升|毫升|元|个|次|页|人|字节|%"
+    r")"
 )
 
 
@@ -119,18 +139,25 @@ def _strip_shell(working: str) -> str:
         if value.startswith(prefix):
             value = value[len(prefix):].strip()
             break
+    # Peel repeatedly: "…的区别是什么？" exposes 的区别 only once the trailing
+    # shell and punctuation are off, and each peel can expose another.
     changed = True
     while changed and value:
         changed = False
+        stripped = value.strip("?？。！!，,；;：: 　")
+        if stripped != value:
+            value = stripped
+            changed = True
         for suffix in _SUFFIXES:
             if value.endswith(suffix) and len(value) > len(suffix):
                 value = value[: -len(suffix)].strip()
                 changed = True
                 break
-    value = value.strip("?？。！!，,；;：: 　")
-    # trailing soft particles
-    while value and value[-1] in "吗呢吧啊了呀":
-        value = value[:-1].rstrip()
+        while value and value[-1] in "吗呢吧啊了呀":
+            value = value[:-1].rstrip()
+            changed = True
+    # A connective leftover like "队列有" is scaffolding, not the term.
+    value = re.sub(r"有+$", "", value).strip()
     for tail in ("各", "分别", "都", "又", "一共", "总共"):
         if value.endswith(tail) and len(value) > len(tail):
             value = value[: -len(tail)].rstrip()
@@ -244,7 +271,22 @@ def _constraints(question: str) -> tuple:
     found = []
     for match in _CONDITION.finditer(question):
         value = (match.group(1) or "").strip()
-        if len(value) >= 2 and value not in found:
+        if len(value) < 2:
+            continue
+        # 时 preceded by a binder character (瞬/用/临 …) is inside a word such
+        # as 瞬时 or 用时 — it never marks a condition clause.
+        if value[-1] in _TIME_BOUND_PREFIX and question[match.end(1):match.end(1) + 1] == "时":
+            continue
+        # Question scaffolding (什么/多少 …) is never a real condition.
+        if any(word in value for word in _SHELL_WORDS):
+            continue
+        if value not in found:
+            found.append(value)
+    # Numeric facts with their unit are the useful part of a measurement
+    # question; keep them even though bare numbers never become subjects.
+    for match in _MEASURE.finditer(question):
+        value = f"{match.group(1)} {match.group(2)}"
+        if value not in found:
             found.append(value)
     return tuple(found)
 

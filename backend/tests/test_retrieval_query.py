@@ -232,3 +232,92 @@ def test_parse_is_pure_and_does_not_mutate_alias_mapping():
 def test_raw_is_byte_identical_for_every_question(text):
     q = query.parse(text, "explain", {})
     assert q.raw == text
+
+
+# --------------------------------------------------------------------------
+# fixes: phantom conditions, measurement values, trailing question shells
+# --------------------------------------------------------------------------
+
+
+def test_instantaneous_word_does_not_become_a_phantom_condition():
+    # "瞬时" is one word; the 时 inside it is not a condition marker, and a
+    # constraint may never swallow question scaffolding like 什么是.
+    q = query.parse("什么是瞬时速度", "explain", {})
+    assert q.subjects and q.subjects[0].surface == "瞬时速度"
+    assert not any("什么" in c for c in q.constraints)
+    assert all("瞬" not in c for c in q.constraints)
+    assert q.aspect == "definition"
+
+
+def test_measurement_keeps_number_and_unit_without_mangled_condition():
+    # "用时" is one word here too: no 米用 pseudo-condition; the number and its
+    # unit are the useful parts and survive as a constraint.
+    q = query.parse("位移 200 米用时多少", "explain", {})
+    assert all("米用" not in c for c in q.constraints)
+    assert any("200" in c and "米" in c for c in q.constraints)
+    assert any("位移" in s.surface for s in q.subjects)
+    assert q.raw == "位移 200 米用时多少"
+
+
+def test_compare_shell_after_the_object_is_fully_peeled():
+    # A trailing ？/是什么 must not block the 的区别 peel: two subjects and a
+    # difference aspect, not 队列的区别是什么.
+    q = query.parse("栈和队列的区别是什么？", "compare", {})
+    assert [s.surface for s in q.subjects] == ["栈", "队列"]
+    assert q.aspect == "difference"
+    assert q.raw == "栈和队列的区别是什么？"
+
+
+# --------------------------------------------------------------------------
+# unseen same-shape questions (generalisation, not the three fixes above)
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "什么是平均速度",
+        "什么是有向无环图",
+        "简述瞬时速度的概念",
+        "解释加速度的含义",
+    ],
+)
+def test_unseen_definition_questions_have_no_phantom_conditions(text):
+    q = query.parse(text, "explain", {})
+    assert all("什么" not in c for c in q.constraints)
+    assert q.subjects  # the subject still comes out
+
+
+@pytest.mark.parametrize(
+    "text, number",
+    [
+        ("路程 300 公里用时多少", "300"),
+        ("时间 5 分钟走了多远", "5"),
+        ("速度 60 km/h 相当于多少", "60"),
+    ],
+)
+def test_unseen_measurement_questions_keep_value_and_unit(text, number):
+    q = query.parse(text, "explain", {})
+    assert any(number in c for c in q.constraints)
+    assert all("米用" not in c and "什么" not in c for c in q.constraints)
+    assert q.raw == text
+
+
+@pytest.mark.parametrize(
+    "text, surfaces",
+    [
+        ("栈和链表的区别是什么？", ["栈", "链表"]),
+        ("队列和优先队列有什么区别？", ["队列", "优先队列"]),
+        ("数组与链表的不同是什么？", ["数组", "链表"]),
+    ],
+)
+def test_unseen_compare_variants_split_cleanly(text, surfaces):
+    q = query.parse(text, "compare", {})
+    assert [s.surface for s in q.subjects] == surfaces
+    assert q.aspect == "difference"
+
+
+def test_real_condition_markers_still_survive():
+    # The fix must not throw away genuine 当/在…时 clauses.
+    q = query.parse("当数组扩容时栈的复杂度是多少", "explain", {})
+    assert any("扩容" in c for c in q.constraints)
