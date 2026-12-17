@@ -43,6 +43,7 @@ _PREFIXES = (
     "请问", "请解释", "请说明", "请简述", "请分析", "请介绍", "请问一下",
     "解释", "说明", "简述", "描述", "分析", "介绍", "讲讲", "说一下",
     "什么叫作", "什么叫", "什么是", "何谓", "什么是所谓", "所谓",
+    "如何", "怎样", "怎么",
 )
 _SUFFIXES = (
     "各是什么", "分别是什么", "各指什么", "分别指什么", "是什么", "指什么",
@@ -50,6 +51,9 @@ _SUFFIXES = (
     "表示什么", "代表什么", "意味着什么", "的定义", "是多少",
     "有哪些", "有什么区别", "之间的区别", "的区别", "的差异", "的异同",
     "区别", "差异", "有什么不同", "的不同", "各有什么", "分别有什么",
+    # Generic asking tails (会怎样/如何处理 …) — question grammar, not terms.
+    "会怎样", "会发生什么", "会发生", "会如何", "会怎么样", "如何处理",
+    "怎么办", "怎么做", "如何做", "是怎样的",
     # A trailing possessive modifier is an aspect, not part of the term.
     "的顺序", "的特点", "的性质", "的特征", "的作用", "的用途", "的关系",
     "的优点", "的缺点", "的复杂度", "的优点和缺点", "的实现", "的应用",
@@ -87,26 +91,51 @@ _ASPECTS = (
 )
 
 # Condition markers that must survive as constraints.
+# Explicit clauses are handled first and separately: 当/在/如果/若 …时(中).
+# Their captured body keeps every character — a real condition like
+# 栈是空栈 contains 是, and that must not invalidate it.
+_EXPLICIT = re.compile(
+    r"(?:当|在|如果|假如|倘若|若)([\u4e00-\u9fffA-Za-z0-9]{2,20}?)"
+    r"(?:时候|的情况下|情况下|时|中)[，,]?"
+)
+
+# Loose (unmarked) "…时/…中" tails, applied only to the text left after the
+# explicit clauses are removed.
 _CONDITION = re.compile(
-    r"(?:当|在|如果|若)?([\u4e00-\u9fffA-Za-z0-9]{2,12}?)(?:时|的时候|情况下|中)"
+    r"([\u4e00-\u9fffA-Za-z0-9]{2,12}?)(?:时|的时候|情况下|中)"
 )
 
 # Characters that bind with 时 into one word (瞬时, 用时, 临时, 按时, 小时 …).
 # A 时 right after one of these is inside a word, not a condition marker.
+# This rule applies ONLY to the loose pass; explicit 当…时 clauses are clause
+# boundaries and 用时 inside 不可用 + 时 is resolved by the clause marker.
 _TIME_BOUND_PREFIX = "瞬即临用按及常平小"
 
-# Question scaffolding may never leak into a captured constraint.
-_SHELL_WORDS = ("什么", "多少", "怎么", "怎样", "哪", "是否", "是")
+# Question scaffolding may never leak into a captured *loose* constraint.
+# Bare 是 is deliberately absent: it also appears inside real clauses.
+_SHELL_WORDS = ("什么", "多少", "怎么", "怎样", "哪", "是否")
 
-# Values followed by a unit are useful constraints (200 米, 60 km/h …).
+# Values followed by a unit are useful constraints (200 米, -200 米, 10 m/s …).
+# Units are matched longest-first and only when the run ends cleanly: an
+# unrecognised unit (5 molXQ) is never truncated into a shorter different one
+# (5 m). Signed values keep their sign and magnitude untouched.
+_UNITS = (
+    # compound / with superscripts first (longest match wins)
+    "m/s²", "m/s^2", "km/h", "m/s", "cm²", "cm³", "m³",
+    # multi-character CJK
+    "千米", "公里", "厘米", "毫米", "分米", "微米", "千克", "公斤", "毫克",
+    "分钟", "毫秒", "小时", "字节", "毫升",
+    # multi-character latin (any case)
+    "ms", "MB", "GB", "KB", "mb", "gb", "kb", "km", "cm", "mm", "kg", "mg",
+    # single CJK
+    "米", "克", "秒", "升", "吨", "元", "个", "次", "页", "人", "分",
+    # symbols and single latin last
+    "℃", "°C", "°", "%", "s", "m", "h",
+)
 _MEASURE = re.compile(
-    r"(\d+(?:\.\d+)?)\s*("
-    r"千米|公里|厘米|毫米|分米|微米|米|"
-    r"千克|公斤|毫克|克|"
-    r"分钟|毫秒|秒|小时|"
-    r"km/h|km|cm|mm|kg|mg|m|s|h|"
-    r"吨|升|毫升|元|个|次|页|人|字节|%"
-    r")"
+    r"(-|\u2212|\+)?(\d+(?:\.\d+)?)\s*("
+    + "|".join(re.escape(u) for u in _UNITS)
+    + r")(?![A-Za-z0-9/\u00b2\u00b3])"
 )
 
 
@@ -149,15 +178,19 @@ def _strip_shell(working: str) -> str:
             value = stripped
             changed = True
         for suffix in _SUFFIXES:
-            if value.endswith(suffix) and len(value) > len(suffix):
+            if value.endswith(suffix) and len(value) >= len(suffix):
+                # When the whole remainder *is* the scaffolding (会发生什么),
+                # an empty subject beats a fake one; a longer value keeps its head.
                 value = value[: -len(suffix)].strip()
                 changed = True
                 break
         while value and value[-1] in "吗呢吧啊了呀":
             value = value[:-1].rstrip()
             changed = True
-    # A connective leftover like "队列有" is scaffolding, not the term.
-    value = re.sub(r"有+$", "", value).strip()
+    # A connective leftover like "队列有" only counts as scaffolding when the
+    # asking verb it completed is itself question grammar ("有什么…", "有多…").
+    # Terms such as 私有 / 占有 keep their final 有.
+    value = re.sub(r"(?<=[\u4e00-\u9fff]{2})有(?=什么|多|如何|怎)", "", value).strip()
     for tail in ("各", "分别", "都", "又", "一共", "总共"):
         if value.endswith(tail) and len(value) > len(tail):
             value = value[: -len(tail)].rstrip()
@@ -269,23 +302,38 @@ def _subject(part: str, aliases: dict) -> Subject:
 
 def _constraints(question: str) -> tuple:
     found = []
-    for match in _CONDITION.finditer(question):
+
+    # Explicit 当/在/如果…时 clauses are true condition structures. They are
+    # captured first, with their body kept verbatim — 栈是空栈 contains 是 and
+    # 网络不可用 ends in 用时-looking characters, yet both are real conditions
+    # because the clause is delimited by explicit markers.
+    rest = question
+    for match in _EXPLICIT.finditer(question):
+        value = (match.group(1) or "").strip()
+        if len(value) >= 2 and value not in found:
+            found.append(value)
+    rest = _EXPLICIT.sub(" ", question)
+
+    # Loose pass on what is left: only here can a word-internal 时 (瞬时, 用时)
+    # be mistaken for a marker, and only here do shell words invalidate a hit.
+    for match in _CONDITION.finditer(rest):
         value = (match.group(1) or "").strip()
         if len(value) < 2:
             continue
-        # 时 preceded by a binder character (瞬/用/临 …) is inside a word such
-        # as 瞬时 or 用时 — it never marks a condition clause.
-        if value[-1] in _TIME_BOUND_PREFIX and question[match.end(1):match.end(1) + 1] == "时":
+        if value[-1] in _TIME_BOUND_PREFIX:
             continue
-        # Question scaffolding (什么/多少 …) is never a real condition.
         if any(word in value for word in _SHELL_WORDS):
             continue
         if value not in found:
             found.append(value)
-    # Numeric facts with their unit are the useful part of a measurement
-    # question; keep them even though bare numbers never become subjects.
+
+    # Numeric facts keep sign and full unit; the regex refuses to cut a unit
+    # short, so 5 molXQ yields nothing here instead of a bogus 5 m.
     for match in _MEASURE.finditer(question):
-        value = f"{match.group(1)} {match.group(2)}"
+        sign = match.group(1) or ""
+        if sign == "+":
+            sign = ""
+        value = f"{sign}{match.group(2)} {match.group(3)}"
         if value not in found:
             found.append(value)
     return tuple(found)
@@ -303,7 +351,11 @@ def parse(question: str, intent: str, aliases: dict) -> Query:
         return Query(raw=raw, intent=intent)
 
     aspect = _aspect(working)
-    trimmed = _strip_shell(working)
+
+    # An explicit 当…时 clause is context, not the object being asked about.
+    # Cut it out of the subject working copy; _constraints keeps it verbatim.
+    core = _EXPLICIT.sub(" ", working)
+    trimmed = _strip_shell(core)
 
     # Drop formulas and pure math tokens from the working copy only.
     cleaned = _FORMULA.sub(" ", trimmed)

@@ -321,3 +321,151 @@ def test_real_condition_markers_still_survive():
     # The fix must not throw away genuine 当/在…时 clauses.
     q = query.parse("当数组扩容时栈的复杂度是多少", "explain", {})
     assert any("扩容" in c for c in q.constraints)
+
+
+# --------------------------------------------------------------------------
+# second round: explicit condition clauses, signed numbers, full units,
+# concept names ending in 有
+# --------------------------------------------------------------------------
+
+
+def test_explicit_clause_with_shi_is_a_real_condition():
+    # "当栈是空栈时" — 是 inside an explicit 当…时 clause does not invalidate it,
+    # and the subject must not be cut at 当栈.
+    q = query.parse("当栈是空栈时，出栈会怎样？", "explain", {})
+    assert any("空栈" in c for c in q.constraints)
+    surfaces = [s.surface for s in q.subjects]
+    assert not any(s.startswith("当") for s in surfaces)
+    assert "出栈" in surfaces
+    assert q.raw == "当栈是空栈时，出栈会怎样？"
+
+
+def test_explicit_negative_predicate_clause_survives():
+    # "当网络不可用时" — the 用+时 here is 不可用 + 时, not the word 用时.
+    q = query.parse("当网络不可用时，如何处理？", "explain", {})
+    assert any("网络不可用" in c for c in q.constraints)
+
+
+def test_signed_measurement_keeps_the_sign():
+    q = query.parse("位移 -200 米用时多少", "explain", {})
+    assert "-200 米" in q.constraints
+    assert all("200 米" == c or c.startswith("-") for c in q.constraints if "200" in c)
+
+
+def test_unicode_minus_sign_is_not_normalized_away():
+    q = query.parse("位移 −200 米用时多少", "explain", {})  # − U+2212
+    assert any("−200" in c and "米" in c for c in q.constraints)
+
+
+def test_compound_unit_m_per_s_is_kept_whole():
+    q = query.parse("速度 10 m/s", "explain", {})
+    assert "10 m/s" in q.constraints
+    assert "10 m" not in q.constraints
+
+
+def test_unit_ms_is_not_truncated_to_m():
+    q = query.parse("延迟 50 ms", "explain", {})
+    assert "50 ms" in q.constraints
+    assert "50 m" not in q.constraints
+
+
+def test_concept_ending_in_you_is_not_cut():
+    # 私有 / 占有 are complete terms; the trailing 有 is not scaffolding.
+    q = query.parse("什么是私有？", "explain", {})
+    assert q.subjects and q.subjects[0].surface == "私有"
+
+    q = query.parse("什么是占有？", "explain", {})
+    assert q.subjects and q.subjects[0].surface == "占有"
+
+
+# --------------------------------------------------------------------------
+# second round regression: unseen same-shape questions
+# --------------------------------------------------------------------------
+
+
+def test_unseen_empty_queue_condition():
+    q = query.parse("当队列为空时如何出队？", "explain", {})
+    assert any("队列为空" in c for c in q.constraints)
+    assert not any(s.surface.startswith("当") for s in q.subjects)
+
+
+def test_unseen_disabled_device_condition():
+    q = query.parse("当设备停用时会发生什么？", "explain", {})
+    assert any("设备停用" in c for c in q.constraints)
+
+
+def test_unseen_full_array_condition():
+    q = query.parse("当数组已满时如何插入？", "explain", {})
+    assert any("数组已满" in c for c in q.constraints)
+
+
+def test_temperature_signed_celsius():
+    q = query.parse("温度为 -10 ℃", "explain", {})
+    assert "-10 ℃" in q.constraints
+
+
+def test_acceleration_squared_unit():
+    q = query.parse("加速度 9.8 m/s²", "explain", {})
+    assert "9.8 m/s²" in q.constraints
+    assert not any(c == "9.8 m" for c in q.constraints)
+
+
+def test_speed_compound_km_h_regression():
+    q = query.parse("速度 60 km/h", "explain", {})
+    assert "60 km/h" in q.constraints
+    assert "60 km" not in q.constraints
+
+
+def test_file_size_mb():
+    q = query.parse("文件大小 100 MB", "explain", {})
+    assert "100 MB" in q.constraints
+
+
+def test_time_ms():
+    q = query.parse("时间 10 ms", "explain", {})
+    assert "10 ms" in q.constraints
+
+
+def test_unknown_latin_unit_is_never_truncated():
+    # An unrecognised unit run must not become a shorter unit of another
+    # meaning. Dropping the constraint is acceptable (raw still holds it);
+    # truncating is not.
+    q = query.parse("浓度 5 molXQ", "explain", {})
+    assert "5 m" not in q.constraints
+
+
+@pytest.mark.parametrize("term", ["国有", "共有", "私有", "占有"])
+def test_unseen_terms_ending_in_you_keep_their_surface(term):
+    q = query.parse(f"什么是{term}？", "explain", {})
+    assert q.subjects and q.subjects[0].surface == term
+
+
+def test_unseen_difference_phrasing_variant():
+    q = query.parse("栈和队列有什么区别？", "compare", {})
+    assert [s.surface for s in q.subjects] == ["栈", "队列"]
+    assert q.aspect == "difference"
+
+
+def test_unseen_definition_question_mark_variant():
+    q = query.parse("什么是瞬时速度？", "explain", {})
+    assert q.subjects and q.subjects[0].surface == "瞬时速度"
+    assert all("什么" not in c for c in q.constraints)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "当栈是空栈时，出栈会怎样？",
+        "当网络不可用时，如何处理？",
+        "位移 -200 米用时多少",
+        "速度 10 m/s",
+        "延迟 50 ms",
+        "什么是私有？",
+        "什么是占有？",
+        "当队列为空时如何出队？",
+        "温度 9.8 m/s² 行吗",
+    ],
+)
+def test_raw_untouched_for_second_round_questions(text):
+    q = query.parse(text, "explain", {})
+    assert q.raw == text
