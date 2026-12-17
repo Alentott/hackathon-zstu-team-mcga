@@ -91,13 +91,21 @@ _ASPECTS = (
 )
 
 # Condition markers that must survive as constraints.
-# Explicit clauses are handled first and separately: 当/在/如果/若 …时(中).
-# Their captured body keeps every character — a real condition like
-# 栈是空栈 contains 是, and that must not invalidate it.
-_EXPLICIT = re.compile(
-    r"(?:当|在|如果|假如|倘若|若)([\u4e00-\u9fffA-Za-z0-9]{2,20}?)"
-    r"(?:时候|的情况下|情况下|时|中)[，,]?"
-)
+#
+# Explicit clauses end at a clause boundary, not at the first 时/中 character:
+# each structure has its own marker pair, and the body is taken greedily up to
+# the LAST legitimate marker inside the span that ends at punctuation. That is
+# what keeps 队列中… from closing a 当…时 clause early, and 时间 from doing the
+# same. When no reliable clause can be identified nothing is captured (the text
+# stays in the raw string), and a failed capture never corrupts the subjects.
+_STOP = "，,。；;！？!?"
+# 如果/假如 …，则 …  (body stops at the first 则: no premature-split hazard)
+_CLAUSE_IF_THEN = re.compile(rf"(?:如果|假如)([^{_STOP}]{{1,28}}?)[，,]?则")
+# 当/若/倘若 …时(候)  (greedy body → ends at the last 时 before punctuation)
+_CLAUSE_WHEN = re.compile(rf"(?:当|若|倘若)([^{_STOP}]{{1,28}})时(?:候)?[，,]?")
+# 在 …中(间) — the only structure that may end at 中
+_CLAUSE_IN = re.compile(rf"在([^{_STOP}]{{1,28}})中(?:间|央)?[，,]?")
+_CLAUSES = (_CLAUSE_IF_THEN, _CLAUSE_WHEN, _CLAUSE_IN)
 
 # Loose (unmarked) "…时/…中" tails, applied only to the text left after the
 # explicit clauses are removed.
@@ -106,9 +114,8 @@ _CONDITION = re.compile(
 )
 
 # Characters that bind with 时 into one word (瞬时, 用时, 临时, 按时, 小时 …).
-# A 时 right after one of these is inside a word, not a condition marker.
-# This rule applies ONLY to the loose pass; explicit 当…时 clauses are clause
-# boundaries and 用时 inside 不可用 + 时 is resolved by the clause marker.
+# This rule applies ONLY to the loose pass; explicit 当…时 clauses are bounded
+# by their markers and punctuation, so 时间 inside a clause is safe.
 _TIME_BOUND_PREFIX = "瞬即临用按及常平小"
 
 # Question scaffolding may never leak into a captured *loose* constraint.
@@ -118,7 +125,8 @@ _SHELL_WORDS = ("什么", "多少", "怎么", "怎样", "哪", "是否")
 # Values followed by a unit are useful constraints (200 米, -200 米, 10 m/s …).
 # Units are matched longest-first and only when the run ends cleanly: an
 # unrecognised unit (5 molXQ) is never truncated into a shorter different one
-# (5 m). Signed values keep their sign and magnitude untouched.
+# (5 m). A leading boundary keeps a match from starting in the middle of an
+# unsupported number run (3.14.159 never yields 159 米).
 _UNITS = (
     # compound / with superscripts first (longest match wins)
     "m/s²", "m/s^2", "km/h", "m/s", "cm²", "cm³", "m³",
@@ -133,10 +141,28 @@ _UNITS = (
     "℃", "°C", "°", "%", "s", "m", "h",
 )
 _MEASURE = re.compile(
-    r"(-|\u2212|\+)?(\d+(?:\.\d+)?)\s*("
-    + "|".join(re.escape(u) for u in _UNITS)
-    + r")(?![A-Za-z0-9/\u00b2\u00b3])"
+    r"(?<![\d.,\-+\u2212])"
+    r"(-|\u2212|\+)?\s*"
+    r"(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)"
+    r"\s*("
+    + "|".join(re.escape(unit) for unit in _UNITS)
+    + r")"
+    r"(?![A-Za-z0-9/\u00b2\u00b3])(?!,\d)"
 )
+
+
+def _split_clauses(text: str):
+    """Return (captured clause bodies, remaining text without the clauses)."""
+    bodies = []
+    rest = text
+    for pattern in _CLAUSES:
+        for match in pattern.finditer(rest):
+            value = (match.group(1) or "").strip()
+            if len(value) >= 2 and value not in bodies:
+                bodies.append(value)
+        rest = pattern.sub(" ", rest)
+        rest = " ".join(rest.split())
+    return bodies, rest
 
 
 def _is_alias_candidate(gloss: str) -> bool:
@@ -303,16 +329,12 @@ def _subject(part: str, aliases: dict) -> Subject:
 def _constraints(question: str) -> tuple:
     found = []
 
-    # Explicit 当/在/如果…时 clauses are true condition structures. They are
-    # captured first, with their body kept verbatim — 栈是空栈 contains 是 and
-    # 网络不可用 ends in 用时-looking characters, yet both are real conditions
-    # because the clause is delimited by explicit markers.
-    rest = question
-    for match in _EXPLICIT.finditer(question):
-        value = (match.group(1) or "").strip()
-        if len(value) >= 2 and value not in found:
+    # Explicit clauses first: each structure keeps its own boundary marker, and
+    # the body is captured verbatim (negation, 是, inner 时/中 words included).
+    bodies, rest = _split_clauses(question)
+    for value in bodies:
+        if value not in found:
             found.append(value)
-    rest = _EXPLICIT.sub(" ", question)
 
     # Loose pass on what is left: only here can a word-internal 时 (瞬时, 用时)
     # be mistaken for a marker, and only here do shell words invalidate a hit.
@@ -327,12 +349,11 @@ def _constraints(question: str) -> tuple:
         if value not in found:
             found.append(value)
 
-    # Numeric facts keep sign and full unit; the regex refuses to cut a unit
-    # short, so 5 molXQ yields nothing here instead of a bogus 5 m.
+    # Numeric facts keep sign and full unit; boundaries make an unsupported
+    # number run yield nothing rather than a truncated, wrong value. A Unicode
+    # minus (−) stays as written — signs are never rewritten (round-2 rule).
     for match in _MEASURE.finditer(question):
         sign = match.group(1) or ""
-        if sign == "+":
-            sign = ""
         value = f"{sign}{match.group(2)} {match.group(3)}"
         if value not in found:
             found.append(value)
@@ -352,9 +373,10 @@ def parse(question: str, intent: str, aliases: dict) -> Query:
 
     aspect = _aspect(working)
 
-    # An explicit 当…时 clause is context, not the object being asked about.
-    # Cut it out of the subject working copy; _constraints keeps it verbatim.
-    core = _EXPLICIT.sub(" ", working)
+    # Explicit clause structures (当…时 / 如果…则 / 在…中) are context, not
+    # the object being asked about. Cut them out of the subject working copy;
+    # _constraints keeps the clause bodies verbatim.
+    _, core = _split_clauses(working)
     trimmed = _strip_shell(core)
 
     # Drop formulas and pure math tokens from the working copy only.

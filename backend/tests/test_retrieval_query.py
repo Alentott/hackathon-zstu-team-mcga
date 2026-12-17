@@ -469,3 +469,115 @@ def test_unseen_definition_question_mark_variant():
 def test_raw_untouched_for_second_round_questions(text):
     q = query.parse(text, "explain", {})
     assert q.raw == text
+
+
+# --------------------------------------------------------------------------
+# third round: premature clause splits and numeric corruption
+# --------------------------------------------------------------------------
+
+
+def test_zhong_inside_clause_is_not_an_early_boundary():
+    # 队列中… — the 中 belongs to the noun, not to a 在…中 structure.
+    q = query.parse("当队列中没有元素时，出队会怎样？", "explain", {})
+    assert "队列中没有元素" in q.constraints
+    # negation survives; the subject must not be chopped by a partial clause cut
+    surfaces = [s.surface for s in q.subjects]
+    assert not any("当" in s for s in surfaces)
+    assert "出队" in surfaces
+
+
+def test_shi_inside_shijian_is_not_an_early_boundary():
+    q = query.parse("当等待时间超过5秒时，如何处理？", "explain", {})
+    assert "等待时间超过5秒" in q.constraints
+    surfaces = [s.surface for s in q.subjects]
+    assert not any(s.startswith("间") for s in surfaces)
+
+
+def test_ruguo_zeshi_clause_recognised():
+    q = query.parse("如果栈为空，则出栈会怎样？", "explain", {})
+    assert "栈为空" in q.constraints
+    surfaces = [s.surface for s in q.subjects]
+    assert not any("如果" in s for s in surfaces)
+    assert "出栈" in surfaces
+
+
+def test_clause_body_supports_spaces_and_numbers():
+    q = query.parse("当数组大小为 0 时，如何处理？", "explain", {})
+    assert "数组大小为 0" in q.constraints
+    surfaces = [s.surface for s in q.subjects]
+    assert not any("当" in s for s in surfaces)
+
+
+def test_thousands_separator_is_not_chopped():
+    q = query.parse("长度 1,000 米", "explain", {})
+    assert "1,000 米" in q.constraints
+    assert "000 米" not in q.constraints
+
+
+def test_sign_separated_by_space_is_still_a_negative():
+    # PDF text frequently spaces the minus away from the digits.
+    q = query.parse("位移 - 200 米", "explain", {})
+    assert any(c.startswith("-") and "200" in c and "米" in c for c in q.constraints)
+
+
+def test_explicit_plus_sign_is_kept_not_erased():
+    q = query.parse("位移 +200 米", "explain", {})
+    assert any(c.startswith("+") and "200" in c and "米" in c for c in q.constraints)
+
+
+def test_unsupported_complex_number_yields_no_truncated_tail():
+    # A version-like run is not a measurement; extracting 14.159 米 or
+    # 59 米 from it would change the value, so nothing may be captured.
+    q = query.parse("版本 3.14.159 米", "explain", {})
+    assert not any("3.14" in c or "14.159" in c or "159" in c for c in q.constraints)
+
+
+# --------------------------------------------------------------------------
+# third round regression: unseen same-shape questions
+# --------------------------------------------------------------------------
+
+
+def test_unseen_clause_with_inner_zhong_and_fou():
+    q = query.parse("当列表中没有任何节点时，遍历会怎样？", "explain", {})
+    assert "列表中没有任何节点" in q.constraints
+    assert not any(s.surface.startswith("当") for s in q.subjects)
+
+
+def test_unseen_ruguo_without_comma():
+    q = query.parse("如果队列已满则入队失败吗", "explain", {})
+    assert "队列已满" in q.constraints
+
+
+def test_unseen_zai_zhong_structure():
+    # 在…中 is its own grammar and must still work after the split rules.
+    q = query.parse("在递归函数中，栈会怎样增长？", "explain", {})
+    assert "递归函数" in q.constraints
+
+
+def test_unseen_signed_decimal_temperature():
+    q = query.parse("温度 -273.15 ℃", "explain", {})
+    assert "-273.15 ℃" in q.constraints
+
+
+def test_unseen_signed_compound_unit():
+    q = query.parse("速度 -60 km/h", "explain", {})
+    assert "-60 km/h" in q.constraints
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "当队列中没有元素时，出队会怎样？",
+        "当等待时间超过5秒时，如何处理？",
+        "如果栈为空，则出栈会怎样？",
+        "当数组大小为 0 时，如何处理？",
+        "长度 1,000 米",
+        "位移 - 200 米",
+        "位移 +200 米",
+        "版本 3.14.159 米",
+        "在递归函数中，栈会怎样增长？",
+    ],
+)
+def test_raw_untouched_for_third_round_questions(text):
+    q = query.parse(text, "explain", {})
+    assert q.raw == text
