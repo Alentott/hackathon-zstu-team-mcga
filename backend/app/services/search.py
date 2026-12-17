@@ -1,6 +1,7 @@
 """Lexical retrieval only. Matching a phrase is not a claim verification."""
 
 import json
+import os
 import re
 import sqlite3
 import unicodedata
@@ -108,12 +109,18 @@ def _practice_matches(db, cid, label, role):
     return hits + [r["span_id"] for r in ordered]
 
 
-def search(db: sqlite3.Connection, cid: str, q: str, role=None, limit=4) -> list[dict]:
+def search(db: sqlite3.Connection, cid: str, q: str, role=None, limit=4,
+           engine: str | None = None) -> list[dict]:
     phrase = normalize_for_search(q)
     exercise = _EXERCISE.search(phrase)
     if exercise and role in (None, "exercise"):
         ids = _practice_matches(db, cid, exercise.group(), role)
     else:
+        mode = engine if engine is not None else os.getenv("RETRIEVAL_ENGINE", "legacy")
+        if mode.strip() == "v2":
+            items = _v2_search(db, cid, q, role, limit)
+            if items is not None:
+                return items
         comparison = _COMPARE_SUFFIX.sub("", re.sub(r"^(?:请)?(?:比较|对比)(?:一下)?", "", phrase))
         parts = [part.strip() for part in re.split(r"与|和|对比|\bvs\.?\s+", comparison) if part.strip()]
         if len(parts) == 2 and limit > 1:
@@ -123,3 +130,31 @@ def search(db: sqlite3.Connection, cid: str, q: str, role=None, limit=4) -> list
         else:
             ids = _rank(db, cid, phrase, role, limit)
     return [evidence(db, cid, eid) for eid in list(dict.fromkeys(ids))[:limit]]
+
+
+def _v2_search(db, cid, q, role, limit):
+    """Unified recall/ranking path (T05). Returns None when no index exists."""
+    from app.services.retrieval import engine as retrieval_engine, rank
+
+    query = retrieval_engine.prepare(db, cid, q, "keyword")
+    stats = {}
+    hits = retrieval_engine.retrieve(
+        db, cid, query, role=role, per_subject=max(limit, 8), stats=stats)
+    if not stats.get("indexed_sources"):
+        # No valid snapshot for the requested sources: fall back to legacy.
+        return None
+    if len(query.subjects) > 1:
+        hits = rank.interleave(hits)
+    # /search counts single Evidence rows; a multi-span evidence group is
+    # always emitted whole so a cross-line definition never arrives as half.
+    items = []
+    seen = set()
+    for hit in hits:
+        if len(items) >= limit:
+            break
+        key = hit.block.span_ids
+        if key in seen:
+            continue
+        seen.add(key)
+        items.extend(evidence(db, cid, sid) for sid in key)
+    return items
