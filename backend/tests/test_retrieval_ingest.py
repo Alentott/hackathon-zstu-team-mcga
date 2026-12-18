@@ -119,7 +119,8 @@ def _span_rows(db, sid):
 # --------------------------------------------------------------------------
 
 
-def test_upload_builds_index_without_touching_offsets_or_revision(client, settings):
+def test_upload_builds_index_without_touching_offsets_or_revision(client, settings, app):
+    app.state.settings.retrieval_engine = "v2"
     cid = client.post("/api/v1/courses", json={"title": "索引", "mode": "custom"}).json()["id"]
     url = f"/api/v1/courses/{cid}/sources"
     response = client.post(url, files=cn_pdf(
@@ -172,7 +173,8 @@ def test_upload_builds_index_without_touching_offsets_or_revision(client, settin
 # --------------------------------------------------------------------------
 
 
-def test_duplicate_upload_does_not_rebuild_index(client, settings, monkeypatch):
+def test_duplicate_upload_does_not_rebuild_index(client, settings, monkeypatch, app):
+    app.state.settings.retrieval_engine = "v2"
     cid = client.post("/api/v1/courses", json={"title": "重复", "mode": "custom"}).json()["id"]
     url = f"/api/v1/courses/{cid}/sources"
     payload = cn_pdf("5.2 队列\n队列是一种遵循先入先出规则的线性数据结构。")
@@ -203,7 +205,8 @@ def test_duplicate_upload_does_not_rebuild_index(client, settings, monkeypatch):
 # --------------------------------------------------------------------------
 
 
-def test_replacing_source_invalidates_old_index_and_keeps_new_offsets(client, settings):
+def test_replacing_source_invalidates_old_index_and_keeps_new_offsets(client, settings, app):
+    app.state.settings.retrieval_engine = "v2"
     cid = client.post("/api/v1/courses", json={"title": "替换", "mode": "custom"}).json()["id"]
     url = f"/api/v1/courses/{cid}/sources"
     old = client.post(url, files=cn_pdf(
@@ -249,7 +252,8 @@ def test_replacing_source_invalidates_old_index_and_keeps_new_offsets(client, se
 # --------------------------------------------------------------------------
 
 
-def test_blank_page_is_handled_without_fake_content(client, settings):
+def test_blank_page_is_handled_without_fake_content(client, settings, app):
+    app.state.settings.retrieval_engine = "v2"
     cid = client.post("/api/v1/courses", json={"title": "空白页", "mode": "custom"}).json()["id"]
     result = client.post(
         f"/api/v1/courses/{cid}/sources",
@@ -279,7 +283,8 @@ def test_blank_page_is_handled_without_fake_content(client, settings):
 def test_empty_source_is_indexed_as_valid_empty_snapshot(seeded):
     db = seeded
     _seed_course(db, "c1")
-    sid = insert_source(db, "c1", "textbook", "空白", "text", "blank", 1, None, [""])
+    sid = insert_source(db, "c1", "textbook", "空白", "text", "blank", 1, None, [""],
+                        engine="v2")
     db.commit()
     assert store.load(db, "c1", sid) == ()
     row = db.execute("SELECT block_count, index_version FROM retrieval_sources "
@@ -481,7 +486,8 @@ def test_building_same_source_twice_is_identical(seeded):
 # --------------------------------------------------------------------------
 
 
-def test_recoverable_index_failure_keeps_uploaded_source(client, settings, monkeypatch):
+def test_recoverable_index_failure_keeps_uploaded_source(client, settings, monkeypatch, app):
+    app.state.settings.retrieval_engine = "v2"
     cid = client.post("/api/v1/courses", json={"title": "失败", "mode": "custom"}).json()["id"]
     url = f"/api/v1/courses/{cid}/sources"
 
@@ -534,7 +540,8 @@ def test_integrity_error_during_index_is_not_swallowed(settings):
                       BEGIN SELECT RAISE(ABORT, 'index integrity'); END""")
         db.commit()
         with pytest.raises(sqlite3.IntegrityError, match="index integrity"):
-            ingest(db, "c1", settings.data_dir, "exercise", "x", "栈是一种结构。")
+            ingest(db, "c1", settings.data_dir, "exercise", "x", "栈是一种结构。",
+                   engine="v2")
         db.rollback()
         assert db.execute("SELECT count(*) FROM sources").fetchone()[0] == 0
         assert db.execute("SELECT count(*) FROM retrieval_sources").fetchone()[0] == 0
@@ -691,7 +698,7 @@ def test_terms_are_normalized_and_original_text_stays_authoritative(seeded, sett
     second = ("如图 5‑1 所示， 双向队列（deque）提\n"
               "供了更高的灵活性，允许在头部和尾部添加或删除元素。")
     sid = insert_source(db, "c1", "textbook", "术语", "text", "terms", 1, None,
-                        [first, second])
+                        [first, second], engine="v2")
     db.commit()
     blocks = store.load(db, "c1", sid)
     assert blocks
@@ -845,7 +852,108 @@ def test_upload_with_legacy_engine_keeps_legacy_behavior_and_no_model_calls(clie
     assert app.state.gateway is None
     with closing(connect(settings)) as db:
         assert db.execute("SELECT count(*) FROM model_calls").fetchone()[0] == 0
-        assert store.load(db, cid, response.json()["source"]["id"])
+        # Legacy mode must not auto-build the V2 index.
+        assert store.load(db, cid, response.json()["source"]["id"]) is None
+        assert db.execute("SELECT count(*) FROM retrieval_sources").fetchone()[0] == 0
+        assert db.execute("SELECT count(*) FROM retrieval_blocks").fetchone()[0] == 0
+
+
+def _upload_cn_pdf(client, cid, text, **extra):
+    response = client.post(
+        f"/api/v1/courses/{cid}/sources",
+        files=cn_pdf(text),
+        data={"role": "textbook", **extra},
+    )
+    assert response.status_code in (200, 201), response.text
+    return response.json()
+
+
+def _new_course(client, title, mode="custom"):
+    response = client.post("/api/v1/courses", json={"title": title, "mode": mode})
+    assert response.status_code == 201, response.text
+    return response.json()["id"]
+
+
+# --------------------------------------------------------------------------
+# 13. T04 round 2: legacy/v2 switch isolation, manual backfill independent
+# --------------------------------------------------------------------------
+
+
+def test_v2_upload_builds_index_and_legacy_upload_does_not(client, settings, app):
+    assert app.state.settings.retrieval_engine == "legacy"
+    cid = _new_course(client, "开关隔离")
+    legacy = _upload_cn_pdf(client, cid, "5.1 栈\n栈是一种遵循先入后出逻辑的线性数据结构。")
+    legacy_sid = legacy["source"]["id"]
+    with closing(connect(settings)) as db:
+        assert store.load(db, cid, legacy_sid) is None
+        assert db.execute("SELECT count(*) FROM retrieval_sources").fetchone()[0] == 0
+        assert db.execute("SELECT count(*) FROM retrieval_blocks").fetchone()[0] == 0
+
+    app.state.settings.retrieval_engine = "v2"
+    v2 = _upload_cn_pdf(client, cid, "5.2 队列\n队列是一种遵循先入先出规则的线性数据结构。")
+    v2_sid = v2["source"]["id"]
+    with closing(connect(settings)) as db:
+        blocks = store.load(db, cid, v2_sid)
+        assert blocks and any(block.kind == "definition" for block in blocks)
+        assert db.execute("SELECT count(*) FROM retrieval_sources").fetchone()[0] == 1
+        # The earlier legacy upload stays unindexed: the switch only affects new work.
+        assert store.load(db, cid, legacy_sid) is None
+        assert db.execute("SELECT count(*) FROM model_calls").fetchone()[0] == 0
+
+
+def test_legacy_demo_course_does_not_build_index_but_v2_demo_does(
+        client, settings, app, monkeypatch):
+    assert app.state.settings.retrieval_engine == "legacy"
+    cid = _new_course(client, "旧样课", mode="demo")
+    with closing(connect(settings)) as db:
+        assert db.execute("SELECT count(*) FROM retrieval_sources").fetchone()[0] == 0
+        assert db.execute("SELECT count(*) FROM retrieval_blocks").fetchone()[0] == 0
+    # Demo seeding does not receive the request settings; it follows the same
+    # configured engine (environment) as a real deployment.
+    monkeypatch.setenv("RETRIEVAL_ENGINE", "v2")
+    app.state.settings.retrieval_engine = "v2"
+    cid2 = _new_course(client, "新样课", mode="demo")
+    with closing(connect(settings)) as db:
+        sources = db.execute(
+            "SELECT id FROM sources WHERE course_id=? AND superseded_at IS NULL", (cid2,)
+        ).fetchall()
+        assert len(sources) == 3
+        assert db.execute("SELECT count(*) FROM retrieval_sources WHERE source_id IN "
+                          "(SELECT id FROM sources WHERE course_id=?)", (cid2,)).fetchone()[0] == 3
+        for row in sources:
+            assert store.load(db, cid2, row["id"]) is not None
+        assert db.execute("SELECT count(*) FROM retrieval_sources WHERE source_id IN "
+                          "(SELECT id FROM sources WHERE course_id=?)", (cid,)).fetchone()[0] == 0
+
+
+def test_direct_insert_source_defaults_to_legacy_and_v2_builds(seeded):
+    db = seeded
+    _seed_course(db, "c1")
+    legacy_sid = insert_source(db, "c1", "textbook", "旧", "text", "d1", 1, None,
+                               ["栈是一种遵循先入后出逻辑的线性数据结构。"])
+    db.commit()
+    assert store.load(db, "c1", legacy_sid) is None
+    v2_sid = insert_source(db, "c1", "textbook", "新", "text", "d2", 1, None,
+                           ["队列是一种遵循先入先出规则的线性数据结构。"], engine="v2")
+    db.commit()
+    assert store.load(db, "c1", v2_sid)
+    assert store.load(db, "c1", legacy_sid) is None
+    assert db.execute("SELECT count(*) FROM retrieval_sources").fetchone()[0] == 1
+
+
+def test_manual_backfill_is_independent_of_engine_switch(settings):
+    init_db(settings)
+    with closing(connect(settings)) as db:
+        _seed_course(db, "c1")
+        _seed_source(db, "c1", "s-legacy", ["5.1 栈\n栈是一种遵循先入后出逻辑的线性数据结构。"])
+        db.commit()
+    # No RETRIEVAL_ENGINE is set for the subprocess: default legacy, yet the
+    # explicit manual backfill must still index.
+    proc, result = _run_backfill(settings.data_dir, "--apply")
+    assert proc.returncode == 0, proc.stderr
+    assert result["indexed"] == 1 and result["failed"] == 0
+    with closing(connect(settings)) as db:
+        assert store.load(db, "c1", "s-legacy")
 
 
 # --------------------------------------------------------------------------
@@ -858,6 +966,7 @@ def test_real_textbook_upload_index_counts(settings):
     from fastapi.testclient import TestClient
     from app.main import create_app
 
+    settings.retrieval_engine = "v2"
     app = create_app(settings=settings)
     with TestClient(app, headers={"Origin": "http://testserver"}) as client:
         session = client.post("/api/v1/session")
@@ -908,3 +1017,258 @@ def test_real_textbook_upload_index_counts(settings):
         stored = db.execute("SELECT count(*) FROM retrieval_sources WHERE source_id=?",
                             (sid,)).fetchone()[0]
         assert stored == 1
+
+
+# --------------------------------------------------------------------------
+# 14. T04 round 2: damaged index fault injection, cross-course members,
+#     malformed JSON recovery (store + backfill)
+# --------------------------------------------------------------------------
+
+
+def _all_blocks_snapshot(db, sid):
+    return [tuple(row) for row in db.execute(
+        "SELECT anchor_span_id, position, span_ids_json, section_path_json, kind, "
+        "terms_json, flags_json, confidence FROM retrieval_blocks WHERE source_id=? "
+        "ORDER BY position", (sid,))]
+
+
+def _backfill_source(settings, sid):
+    proc, result = _run_backfill(settings.data_dir, "--source-id", sid, "--apply")
+    return proc, result
+
+
+def test_backfill_rebuilds_snapshot_with_unknown_span_member(settings):
+    """P0-1: a member span that does not exist must not count as indexed."""
+    init_db(settings)
+    with closing(connect(settings)) as db:
+        _seed_source(db, "c1", "s1", ["5.1 栈\n栈是一种遵循先入后出逻辑的线性数据结构。"])
+        db.commit()
+        indexer.build(db, "c1", "s1", persist=True)
+        db.commit()
+        clean = _all_blocks_snapshot(db, "s1")
+        row = db.execute(
+            "SELECT anchor_span_id, span_ids_json FROM retrieval_blocks "
+            "WHERE source_id='s1' ORDER BY position LIMIT 1").fetchone()
+        ids = json.loads(row["span_ids_json"])
+        db.execute(
+            "UPDATE retrieval_blocks SET span_ids_json=? "
+            "WHERE source_id='s1' AND anchor_span_id=?",
+            (json.dumps([*ids, "ghost-span-id"]), row["anchor_span_id"]))
+        db.commit()
+        assert store.load(db, "c1", "s1") is None
+
+    proc, result = _backfill_source(settings, "s1")
+    assert proc.returncode == 0, proc.stderr
+    assert result["already_indexed"] == 0, result
+    assert result["damaged_snapshots"] == 1
+    assert result["indexed"] == 1 and result["failed"] == 0
+    with closing(connect(settings)) as db:
+        rebuilt = store.load(db, "c1", "s1")
+        assert rebuilt and any(block.kind == "definition" for block in rebuilt)
+        assert "ghost-span-id" not in {s for b in rebuilt for s in b.span_ids}
+        assert _all_blocks_snapshot(db, "s1") == clean
+
+
+def test_backfill_rebuilds_snapshot_with_cross_course_or_cross_source_member(settings):
+    """P0-1: a member from another course/source is never accepted."""
+    init_db(settings)
+    with closing(connect(settings)) as db:
+        _seed_source(db, "c1", "s1", ["5.1 栈\n栈是一种遵循先入后出逻辑的线性数据结构。"])
+        _seed_source(db, "c1", "sib", ["同课另一份资料的正文。"])
+        _seed_source(db, "c2", "foreign", ["另一门课程的正文。"])
+        db.commit()
+        indexer.build(db, "c1", "s1", persist=True)
+        indexer.build(db, "c1", "sib", persist=True)
+        indexer.build(db, "c2", "foreign", persist=True)
+        db.commit()
+        clean = _all_blocks_snapshot(db, "s1")
+        foreign_span = db.execute(
+            """SELECT sp.id FROM spans sp JOIN pages p ON p.id=sp.page_id
+               WHERE p.source_id='foreign' LIMIT 1""").fetchone()["id"]
+        sibling_span = db.execute(
+            """SELECT sp.id FROM spans sp JOIN pages p ON p.id=sp.page_id
+               WHERE p.source_id='sib' LIMIT 1""").fetchone()["id"]
+        anchor = db.execute(
+            "SELECT anchor_span_id FROM retrieval_blocks WHERE source_id='s1' "
+            "ORDER BY position LIMIT 1").fetchone()["anchor_span_id"]
+    for bad in (foreign_span, sibling_span):
+        with closing(connect(settings)) as db:
+            db.execute(
+                "UPDATE retrieval_blocks SET span_ids_json=? "
+                "WHERE source_id='s1' AND anchor_span_id=?",
+                (json.dumps([anchor, bad]), anchor))
+            db.commit()
+            assert store.load(db, "c1", "s1") is None, bad
+        proc, result = _backfill_source(settings, "s1")
+        assert proc.returncode == 0, proc.stderr
+        assert result["already_indexed"] == 0 and result["damaged_snapshots"] == 1
+        assert result["indexed"] == 1
+        with closing(connect(settings)) as db:
+            assert _all_blocks_snapshot(db, "s1") == clean
+    # Other courses' snapshots were never touched or mixed.
+    with closing(connect(settings)) as db:
+        assert store.load(db, "c2", "foreign")
+        assert store.load(db, "c1", "sib")
+
+
+def test_backfill_recovers_malformed_json_snapshot_without_raising(settings):
+    """P0-2: corrupt member JSON is detected and rebuilt, not a JSONDecodeError."""
+    init_db(settings)
+    with closing(connect(settings)) as db:
+        _seed_source(db, "c1", "s1", [
+            "5.1 栈\n栈是一种遵循先入后出逻辑的线性数据结构。",
+            "5.2 队列\n队列是一种遵循先入先出规则的线性数据结构。",
+        ])
+        db.commit()
+        indexer.build(db, "c1", "s1", persist=True)
+        db.commit()
+        clean = _all_blocks_snapshot(db, "s1")
+        db.execute("UPDATE retrieval_blocks SET span_ids_json='[\"broken\"' "
+                   "WHERE source_id='s1' AND position=0")
+        db.commit()
+        assert store.load(db, "c1", "s1") is None
+
+    # Dry-run previews the rebuild and does not crash.
+    proc, result = _run_backfill(settings.data_dir, "--source-id", "s1")
+    assert proc.returncode == 0, proc.stderr
+    assert result["would_index"] == 1 and result["damaged_snapshots"] == 1
+    assert result["errors"] == {}
+    proc, result = _backfill_source(settings, "s1")
+    assert proc.returncode == 0, proc.stderr
+    assert result["already_indexed"] == 0 and result["damaged_snapshots"] == 1
+    assert result["indexed"] == 1 and result["failed"] == 0
+    assert result["errors"] == {}
+    with closing(connect(settings)) as db:
+        rebuilt = store.load(db, "c1", "s1")
+        assert rebuilt and any(block.kind == "definition" for block in rebuilt)
+        assert _all_blocks_snapshot(db, "s1") == clean
+        # Snapshot is clean again: a repeated run reports already indexed.
+    proc, result = _backfill_source(settings, "s1")
+    assert proc.returncode == 0, proc.stderr
+    assert result["already_indexed"] == 1 and result["damaged_snapshots"] == 0
+
+
+@pytest.mark.parametrize("column,payload", [
+    ("span_ids_json", "{not json"),
+    ("span_ids_json", "\"s1p1s1\""),
+    ("span_ids_json", "[\"s1p1s1\", null]"),
+    ("section_path_json", "{\"a\":1}"),
+    ("terms_json", "[1,2]"),
+    ("flags_json", "null"),
+])
+def test_backfill_recovers_each_malformed_json_column(settings, column, payload):
+    init_db(settings)
+    with closing(connect(settings)) as db:
+        _seed_source(db, "c1", "s1", ["5.1 栈\n栈是一种遵循先入后出逻辑的线性数据结构。"])
+        db.commit()
+        indexer.build(db, "c1", "s1", persist=True)
+        db.commit()
+        clean = _all_blocks_snapshot(db, "s1")
+        db.execute(
+            f"UPDATE retrieval_blocks SET {column}=? "
+            "WHERE source_id='s1' AND position=0", (payload,))
+        db.commit()
+    proc, result = _backfill_source(settings, "s1")
+    assert proc.returncode == 0, proc.stderr
+    assert result["failed"] == 0 and result["errors"] == {}
+    assert result["damaged_snapshots"] == 1 and result["indexed"] == 1
+    with closing(connect(settings)) as db:
+        assert store.load(db, "c1", "s1")
+        assert _all_blocks_snapshot(db, "s1") == clean
+
+
+def test_backfill_rebuilds_reversed_and_cross_page_member_groups(settings):
+    init_db(settings)
+    with closing(connect(settings)) as db:
+        _seed_source(db, "c1", "s1", [
+            "如图 5‑1 所示， 双向队列（deque）提\n"
+            "供了更高的灵活性，允许在头部和尾部添加或删除元素。",
+            "5.2 队列\n队列是一种遵循先入先出规则的线性数据结构。",
+        ])
+        db.commit()
+        indexer.build(db, "c1", "s1", persist=True)
+        db.commit()
+        clean = _all_blocks_snapshot(db, "s1")
+        row = db.execute(
+            "SELECT anchor_span_id, span_ids_json FROM retrieval_blocks "
+            "WHERE source_id='s1' AND length(span_ids_json) > 12 ORDER BY position"
+        ).fetchall()
+        multi = [r for r in row if len(json.loads(r["span_ids_json"])) > 1]
+        assert len(multi) == 1
+        ids = json.loads(multi[0]["span_ids_json"])
+        # Reversed order
+        db.execute("UPDATE retrieval_blocks SET span_ids_json=? WHERE source_id='s1' "
+                   "AND anchor_span_id=?",
+                   (json.dumps(list(reversed(ids))), multi[0]["anchor_span_id"]))
+        db.commit()
+        assert store.load(db, "c1", "s1") is None
+        proc, result = _backfill_source(settings, "s1")
+        assert proc.returncode == 0 and result["indexed"] == 1
+        with closing(connect(settings)) as db:
+            assert _all_blocks_snapshot(db, "s1") == clean
+            # Cross-page group (first span page 1, second span page 2)
+            p1 = db.execute(
+                """SELECT sp.id FROM spans sp JOIN pages p ON p.id=sp.page_id
+                   WHERE p.source_id='s1' AND p.ordinal=1 ORDER BY sp.start LIMIT 1"""
+            ).fetchone()["id"]
+            p2 = db.execute(
+                """SELECT sp.id FROM spans sp JOIN pages p ON p.id=sp.page_id
+                   WHERE p.source_id='s1' AND p.ordinal=2 ORDER BY sp.start LIMIT 1"""
+            ).fetchone()["id"]
+            db.execute("UPDATE retrieval_blocks SET span_ids_json=? WHERE source_id='s1' "
+                       "AND anchor_span_id=?",
+                       (json.dumps([p1, p2]), multi[0]["anchor_span_id"]))
+            db.commit()
+            assert store.load(db, "c1", "s1") is None
+        proc, result = _backfill_source(settings, "s1")
+        assert proc.returncode == 0 and result["indexed"] == 1
+        with closing(connect(settings)) as db:
+            assert _all_blocks_snapshot(db, "s1") == clean
+
+
+def test_damaged_snapshot_never_breaks_upload_or_legacy_search(client, settings, app):
+    """Fault injection: corrupt snapshot rows do not break upload dedup or search."""
+    app.state.settings.retrieval_engine = "v2"
+    cid = _new_course(client, "损坏容错")
+    payload = cn_pdf("5.1 栈\n栈是一种遵循先入后出逻辑的线性数据结构。")
+    first = client.post(f"/api/v1/courses/{cid}/sources", files=payload,
+                        data={"role": "textbook"})
+    assert first.status_code == 201
+    sid = first.json()["source"]["id"]
+    with closing(connect(settings)) as db:
+        db.execute("UPDATE retrieval_blocks SET span_ids_json='[\"broken\"' "
+                   "WHERE source_id=?", (sid,))
+        db.commit()
+        assert store.load(db, cid, sid) is None
+        blocks, status = store.load_with_status(db, cid, sid)
+        assert blocks is None and status == "damaged"
+    # Legacy search still answers from original spans.
+    items = client.get(f"/api/v1/courses/{cid}/search",
+                       params={"q": "先入后出", "role": "textbook"}).json()["items"]
+    assert items and "先入后出" in items[0]["quote"]
+    # Duplicate upload is still deduplicated and does not rebuild or crash.
+    second = client.post(f"/api/v1/courses/{cid}/sources", files=payload,
+                         data={"role": "textbook"})
+    assert second.status_code == 200 and second.json()["deduplicated"] is True
+    # Manual backfill repairs the damaged snapshot from original text.
+    proc, result = _backfill_source(settings, sid)
+    assert proc.returncode == 0, proc.stderr
+    assert result["indexed"] == 1 and result["damaged_snapshots"] == 1
+    with closing(connect(settings)) as db:
+        assert store.load(db, cid, sid)
+
+
+def test_legacy_upload_with_network_blocked_still_never_indexes(client, settings, app, monkeypatch):
+    """Legacy path must not touch the indexer at all."""
+    assert app.state.settings.retrieval_engine == "legacy"
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("legacy upload must not call the V2 indexer")
+
+    monkeypatch.setattr(indexer, "build", forbidden)
+    cid = _new_course(client, "旧引擎不建库")
+    body = _upload_cn_pdf(client, cid, "5.1 栈\n栈是一种遵循先入后出逻辑的线性数据结构。")
+    assert body["warnings"] == []
+    with closing(connect(settings)) as db:
+        assert store.load(db, cid, body["source"]["id"]) is None
+        assert db.execute("SELECT count(*) FROM retrieval_sources").fetchone()[0] == 0

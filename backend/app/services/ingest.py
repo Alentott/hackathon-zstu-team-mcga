@@ -1,5 +1,6 @@
 import hashlib
 import logging
+import os
 import re
 import sqlite3
 from contextlib import nullcontext
@@ -103,14 +104,28 @@ def _retire(db, cid, sid):
     )
 
 
-def _index_source(db, cid, sid, warnings=None):
+def _configured_engine(engine):
+    """Resolve the retrieval engine when the caller did not pass one."""
+    if engine is None:
+        return os.getenv("RETRIEVAL_ENGINE", "legacy").strip() or "legacy"
+    return engine
+
+
+def _index_source(db, cid, sid, warnings=None, engine=None):
     """Build the derived retrieval index after pages/spans are written.
 
     The index is derived data: a recoverable indexing failure rolls back only
     the derived snapshot and leaves the uploaded material intact with an
     observable warning. Database integrity errors are not swallowed; they
     propagate so the surrounding transaction fails as a whole.
+
+    ``engine`` is the configured retrieval engine (``legacy`` or ``v2``).
+    Only ``v2`` builds automatically; ``legacy`` must not create V2 index
+    rows. Manual backfill (scripts/reindex_retrieval.py) is independent of
+    this switch.
     """
+    if _configured_engine(engine) != "v2":
+        return False
     from app.services.retrieval import indexer
 
     db.execute(f"SAVEPOINT {_INDEX_SAVEPOINT}")
@@ -133,7 +148,7 @@ def _index_source(db, cid, sid, warnings=None):
 
 
 def insert_source(db, cid, role, name, kind, digest, version, key, pages, labels=None,
-                  warnings=None):
+                  warnings=None, engine=None):
     sid = uuid4().hex
     db.execute(
         """INSERT INTO sources(id,course_id,role,name,kind,sha256,version,storage_key,page_count)
@@ -152,12 +167,13 @@ def insert_source(db, cid, role, name, kind, digest, version, key, pages, labels
             "INSERT INTO spans(id,page_id,start,end,norm_for_search) VALUES(?,?,?,?,?)",
             ((uuid4().hex, pid, a, b, normalize_for_search(text[a:b])) for a, b in ranges(text, role)),
         )
-    _index_source(db, cid, sid, warnings)
+    _index_source(db, cid, sid, warnings, engine=engine)
     return sid
 
 
 def ingest(db: sqlite3.Connection, cid: str, data_dir: Path, role: str, name: str,
-           content: bytes | str, replace_id: str | None = None) -> dict:
+           content: bytes | str, replace_id: str | None = None,
+           *, engine: str | None = None) -> dict:
     is_pdf = isinstance(content, bytes)
     if not is_pdf:
         if role != "exercise":
@@ -194,7 +210,7 @@ def ingest(db: sqlite3.Connection, cid: str, data_dir: Path, role: str, name: st
                 _retire(db, cid, replace_id)
             sid = insert_source(db, cid, role, name, "pdf" if is_pdf else "text",
                                 digest, version, key, pages,
-                                warnings=index_warnings)
+                                warnings=index_warnings, engine=engine)
             rev = bump(db, cid)
             current = sources(db, cid)
     source = next(s for s in current if s["id"] == sid)

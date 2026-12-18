@@ -11,7 +11,10 @@ revisions, pages, spans, concepts, links, questions, progress and evidence IDs
 are never touched. Each source is processed in its own transaction and its
 version/validity is re-checked before the index is replaced. Sources that
 already have a valid snapshot for the current version are skipped, so repeated
-runs are stable. A source that was superseded is never revived.
+runs are stable. A source whose snapshot is damaged (malformed JSON, unknown or
+cross-course member spans, broken ordering) is detected through
+``store.load_with_status`` and rebuilt safely from the authoritative pages and
+spans. A source that was superseded is never revived.
 
 Output is one JSON object on stdout with counts only. Fatal usage or database
 errors go to stderr with exit code 2; per-source failures yield exit code 1 and
@@ -77,6 +80,7 @@ def _result(mode: str, data_dir: Path, course_id: str | None) -> dict:
         "course_id": course_id,
         "sources": 0,
         "already_indexed": 0,
+        "damaged_snapshots": 0,
         "would_index": 0,
         "indexed": 0,
         "failed": 0,
@@ -114,10 +118,12 @@ def run(data_dir: Path, *, apply: bool, course_id: str | None,
         result["sources"] = len(sources)
         for source in sources:
             sid, cid, version = source["id"], source["course_id"], source["version"]
-            existing = store.load(db, cid, sid)
+            existing, status = store.load_with_status(db, cid, sid)
             if existing is not None:
                 result["already_indexed"] += 1
                 continue
+            if status == "damaged":
+                result["damaged_snapshots"] += 1
             if not apply:
                 try:
                     blocks = indexer.build(db, cid, sid, persist=False)

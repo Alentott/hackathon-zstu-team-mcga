@@ -85,7 +85,8 @@ def create_source(
     display = (name or (file.filename if file else "练习") or "资料").replace("\\", "/")
     display = display.split("/")[-1].strip()[:200] or "资料"
     result = ingest(db, cid, settings.data_dir, role, display,
-                    _read_limited(file) if file is not None else text, replace_id)
+                    _read_limited(file) if file is not None else text, replace_id,
+                    engine=settings.retrieval_engine)
     if result["deduplicated"]:
         response.status_code = 200
     return result
