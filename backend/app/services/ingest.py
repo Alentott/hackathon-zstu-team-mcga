@@ -1,4 +1,6 @@
 import hashlib
+import logging
+import os
 import re
 import sqlite3
 from contextlib import nullcontext
@@ -8,7 +10,11 @@ from uuid import uuid4
 from app.errors import ApiError
 from app.repositories.files import store_pdf
 from app.services.pdf_extract import extract_pdf
+from app.services.retrieval.types import RetrievalIndexError
 from app.services.search import normalize_for_search
+
+_log = logging.getLogger(__name__)
+_INDEX_SAVEPOINT = "retrieval_index"
 
 _EXERCISE = re.compile(r"练习[一二三四五六七八九十百零〇\d]+[：:]")
 _SENTENCE = re.compile(r"[。！？!?；;]+[”’」』]*|(?<!\d)\.(?=\s|$)|\n+")
@@ -98,7 +104,51 @@ def _retire(db, cid, sid):
     )
 
 
-def insert_source(db, cid, role, name, kind, digest, version, key, pages, labels=None):
+def _configured_engine(engine):
+    """Resolve the retrieval engine when the caller did not pass one."""
+    if engine is None:
+        return os.getenv("RETRIEVAL_ENGINE", "legacy").strip() or "legacy"
+    return engine
+
+
+def _index_source(db, cid, sid, warnings=None, engine=None):
+    """Build the derived retrieval index after pages/spans are written.
+
+    The index is derived data: a recoverable indexing failure rolls back only
+    the derived snapshot and leaves the uploaded material intact with an
+    observable warning. Database integrity errors are not swallowed; they
+    propagate so the surrounding transaction fails as a whole.
+
+    ``engine`` is the configured retrieval engine (``legacy`` or ``v2``).
+    Only ``v2`` builds automatically; ``legacy`` must not create V2 index
+    rows. Manual backfill (scripts/reindex_retrieval.py) is independent of
+    this switch.
+    """
+    if _configured_engine(engine) != "v2":
+        return False
+    from app.services.retrieval import indexer
+
+    db.execute(f"SAVEPOINT {_INDEX_SAVEPOINT}")
+    try:
+        indexer.build(db, cid, sid, persist=True)
+        db.execute(f"RELEASE {_INDEX_SAVEPOINT}")
+        return True
+    except RetrievalIndexError as exc:
+        db.execute(f"ROLLBACK TO {_INDEX_SAVEPOINT}")
+        db.execute(f"RELEASE {_INDEX_SAVEPOINT}")
+        _log.warning("retrieval index build failed for source %s: %s", sid, exc)
+        if warnings is not None:
+            warnings.append({"ordinal": 0, "code": "RETRIEVAL_INDEX_FAILED"})
+        return False
+    except BaseException:
+        # Never leave a dangling savepoint; database/integrity errors keep failing.
+        db.execute(f"ROLLBACK TO {_INDEX_SAVEPOINT}")
+        db.execute(f"RELEASE {_INDEX_SAVEPOINT}")
+        raise
+
+
+def insert_source(db, cid, role, name, kind, digest, version, key, pages, labels=None,
+                  warnings=None, engine=None):
     sid = uuid4().hex
     db.execute(
         """INSERT INTO sources(id,course_id,role,name,kind,sha256,version,storage_key,page_count)
@@ -117,11 +167,13 @@ def insert_source(db, cid, role, name, kind, digest, version, key, pages, labels
             "INSERT INTO spans(id,page_id,start,end,norm_for_search) VALUES(?,?,?,?,?)",
             ((uuid4().hex, pid, a, b, normalize_for_search(text[a:b])) for a, b in ranges(text, role)),
         )
+    _index_source(db, cid, sid, warnings, engine=engine)
     return sid
 
 
 def ingest(db: sqlite3.Connection, cid: str, data_dir: Path, role: str, name: str,
-           content: bytes | str, replace_id: str | None = None) -> dict:
+           content: bytes | str, replace_id: str | None = None,
+           *, engine: str | None = None) -> dict:
     is_pdf = isinstance(content, bytes)
     if not is_pdf:
         if role != "exercise":
@@ -145,6 +197,7 @@ def ingest(db: sqlite3.Connection, cid: str, data_dir: Path, role: str, name: st
         "SELECT id FROM sources WHERE course_id=? AND role=? AND sha256=? AND superseded_at IS NULL",
         (cid, role, digest),
     ).fetchone()
+    index_warnings = []
     if match:
         sid = match["id"]
         rev = revision(db, cid)
@@ -156,9 +209,11 @@ def ingest(db: sqlite3.Connection, cid: str, data_dir: Path, role: str, name: st
             if replace_id:
                 _retire(db, cid, replace_id)
             sid = insert_source(db, cid, role, name, "pdf" if is_pdf else "text",
-                                digest, version, key, pages)
+                                digest, version, key, pages,
+                                warnings=index_warnings, engine=engine)
             rev = bump(db, cid)
             current = sources(db, cid)
     source = next(s for s in current if s["id"] == sid)
     warnings = [{"ordinal": n, "code": "EMPTY_PAGE"} for n in source["empty_ordinals"]]
+    warnings.extend(index_warnings)
     return {"source": source, "revision": rev, "deduplicated": bool(match), "warnings": warnings}

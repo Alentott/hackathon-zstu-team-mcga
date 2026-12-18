@@ -1,5 +1,6 @@
 """T01 acceptance: derived retrieval index storage and the engine switch."""
 
+import json
 from contextlib import closing
 
 import pytest
@@ -157,3 +158,120 @@ def test_engine_switch_is_validated_and_isolated(tmp_path):
                     retrieval_engine="v2").retrieval_engine == "v2"
     with pytest.raises(ValueError):
         Settings(app_mode="test", data_dir=tmp_path, retrieval_engine="hybrid")
+
+
+# --------------------------------------------------------------------------
+# T04 round 2: load re-validates member integrity and tolerates corruption
+# --------------------------------------------------------------------------
+
+
+def _seed_rich(db):
+    """A source with three ordered spans on page 1 and one span on page 2."""
+    _seed(db, cid="c1", sid="s1", pages=2)
+    db.execute("UPDATE pages SET text='甲乙丙' WHERE id='s1p1'")
+    db.execute("DELETE FROM spans WHERE page_id='s1p1'")
+    for index, (start, end) in enumerate(((0, 1), (1, 2), (2, 3)), 1):
+        db.execute(
+            "INSERT INTO spans(id,page_id,start,end,norm_for_search) VALUES (?,?,?,?,?)",
+            (f"s1p1s{index}", "s1p1", start, end, "甲乙丙"[start:end]))
+    db.commit()
+
+
+def test_load_rejects_snapshot_with_unknown_span_member(db):
+    _seed(db)
+    store.replace(db, "c1", "s1", 1, _blocks())
+    db.execute(
+        "UPDATE retrieval_blocks SET span_ids_json=? "
+        "WHERE source_id='s1' AND position=0",
+        (json.dumps(["s1p1s1", "ghost-span"]),))
+    db.commit()
+    assert store.load(db, "c1", "s1") is None
+
+
+def test_load_rejects_member_from_another_source_or_course(db):
+    _seed(db, cid="c1", sid="s1")
+    _seed(db, cid="c1", sid="s3")
+    _seed(db, cid="c2", sid="s2")
+    store.replace(db, "c1", "s1", 1, _blocks())
+    for foreign in ("s3p1s1", "s2p1s1"):
+        db.execute(
+            "UPDATE retrieval_blocks SET span_ids_json=? "
+            "WHERE source_id='s1' AND position=0",
+            (json.dumps(["s1p1s1", foreign]),))
+        db.commit()
+        assert store.load(db, "c1", "s1") is None, foreign
+    db.execute(
+        "UPDATE retrieval_blocks SET span_ids_json=? "
+        "WHERE source_id='s1' AND position=0",
+        (json.dumps(["s1p1s1"]),))
+    db.commit()
+    assert store.load(db, "c1", "s1") == _blocks()
+
+
+@pytest.mark.parametrize("column", ["span_ids_json", "section_path_json", "terms_json", "flags_json"])
+def test_load_returns_none_on_malformed_json_members(db, column):
+    _seed(db)
+    store.replace(db, "c1", "s1", 1, _blocks())
+    db.execute(
+        f"UPDATE retrieval_blocks SET {column}=? "
+        "WHERE source_id='s1' AND position=0", ('["broken",',))
+    db.commit()
+    # Corrupt JSON is a damaged snapshot, never an exception escaping load().
+    assert store.load(db, "c1", "s1") is None
+
+
+@pytest.mark.parametrize("payload", ['"s1p1s1"', '{"id":"s1p1s1"}', "[1]", '["s1p1s1", null]', "null"])
+def test_load_rejects_wrong_json_shapes_for_members(db, payload):
+    _seed(db)
+    store.replace(db, "c1", "s1", 1, _blocks())
+    db.execute(
+        "UPDATE retrieval_blocks SET span_ids_json=? "
+        "WHERE source_id='s1' AND position=0", (payload,))
+    db.commit()
+    assert store.load(db, "c1", "s1") is None
+
+
+def test_load_validates_group_adjacency_and_offsets(db):
+    _seed_rich(db)
+    valid = (
+        Block("s1", ("s1p1s1", "s1p1s2"), ("第 1 节",), "definition", ("甲",), (), 0.9),
+        Block("s1", ("s1p1s3",), ("第 1 节",), "body", ("丙",), (), 0.6),
+        Block("s1", ("s1p2s1",), ("第 2 节",), "body", ("丁",), (), 0.6),
+    )
+    store.replace(db, "c1", "s1", 1, valid)
+    assert store.load(db, "c1", "s1") == valid
+    original = db.execute(
+        "SELECT anchor_span_id, span_ids_json FROM retrieval_blocks "
+        "WHERE source_id='s1' AND position=0").fetchone()
+    for bad in (["s1p1s2", "s1p1s1"], ["s1p1s1", "s1p1s3"], ["s1p1s1", "s1p2s1"]):
+        db.execute(
+            "UPDATE retrieval_blocks SET span_ids_json=? "
+            "WHERE source_id='s1' AND anchor_span_id=?",
+            (json.dumps(bad), original["anchor_span_id"]))
+        db.commit()
+        assert store.load(db, "c1", "s1") is None, bad
+        db.execute(
+            "UPDATE retrieval_blocks SET span_ids_json=? "
+            "WHERE source_id='s1' AND anchor_span_id=?",
+            (original["span_ids_json"], original["anchor_span_id"]))
+        db.commit()
+    # A span whose stored offsets no longer fit the page text is not usable.
+    db.execute("UPDATE spans SET end=99 WHERE id='s1p2s1'")
+    db.commit()
+    assert store.load(db, "c1", "s1") is None
+
+
+def test_load_rejects_anchor_mismatch_and_non_contiguous_positions(db):
+    _seed(db)
+    store.replace(db, "c1", "s1", 1, _blocks())
+    db.execute(
+        "UPDATE retrieval_blocks SET span_ids_json=? "
+        "WHERE source_id='s1' AND position=0", (json.dumps(["s1p2s1"]),))
+    db.commit()
+    assert store.load(db, "c1", "s1") is None
+    db.execute(
+        "UPDATE retrieval_blocks SET span_ids_json=? "
+        "WHERE source_id='s1' AND position=0", (json.dumps(["s1p1s1"]),))
+    db.execute("UPDATE retrieval_blocks SET position=9 WHERE source_id='s1' AND position=1")
+    db.commit()
+    assert store.load(db, "c1", "s1") is None
