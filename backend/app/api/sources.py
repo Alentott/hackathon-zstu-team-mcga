@@ -122,10 +122,13 @@ def source_file(cid: str, sid: str, request: Request, db: sqlite3.Connection = D
 
 @router.get("/search", response_model=SearchResult)
 def search_course(
-    cid: str, q: str = Query(max_length=500), role: Role | None = None,
+    request: Request, cid: str, q: str = Query(max_length=500), role: Role | None = None,
     limit: int = Query(4, ge=1, le=12), db: sqlite3.Connection = Depends(get_db),
 ):
-    return {"revision": course_revision(db, cid), "items": search(db, cid, q, role, limit)}
+    # Same configuration source as the upload route (app Settings, not the
+    # process environment): re-read per request so two apps never share a mode.
+    engine = request.app.state.settings.retrieval_engine
+    return {"revision": course_revision(db, cid), "items": search(db, cid, q, role, limit, engine)}
 
 
 @router.get("/evidence/{eid}", response_model=Evidence)

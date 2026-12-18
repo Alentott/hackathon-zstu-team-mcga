@@ -20,27 +20,36 @@ Recall channels, per subject:
 
 Isolation and validity: only the current course and an un-superseded source
 are read. Confirmed links are read live from the concept tables, never cached
-into the index. Persistence conventions (T04 hand-off):
+into the index. Persistence conventions (T04 indexer + T01 store):
 
-* ``store.load`` returns ``None`` (missing, stale or damaged snapshot) -> the
-  engine attempts an in-memory rebuild through ``indexer.build_inline`` and
-  never writes to the retrieval tables;
-* ``store.load`` returns an empty tuple -> a valid empty index (not missing);
-  no rebuild is attempted;
-* ``build_inline`` returns ``None`` -> the source exceeds the resource limit;
-  ``stats["needs_backfill"]`` records it for a backfill hint, and no other
-  course or source is ever substituted;
-* persisted evidence groups are re-validated (same source, valid offsets,
-  same page, consecutive ascending spans); a damaged group is never used and
-  is replaced by an in-memory rebuild when one is available;
-* no remote model or network call is ever made.
+* ``store.load_with_status`` reports ``ok`` / ``missing`` / ``stale`` /
+  ``unsupported`` / ``damaged`` per source. A valid empty tuple is a usable
+  empty snapshot: it is never rebuilt and never fabricates evidence.
+* A valid source without a usable snapshot (``missing``, ``stale``,
+  ``unsupported`` or ``damaged``) is rebuilt in memory through
+  ``indexer.build_inline``; retrieval never writes to the retrieval tables.
+* ``damaged`` snapshots are counted per source in
+  ``stats["damaged_snapshots"]`` and their members are never used.
+* Loaded groups are additionally re-validated by the retrieval layer (same
+  source, valid offsets, same page, consecutive ascending spans); any broken
+  group is counted in ``stats["damaged_blocks"]`` and is replaced by an
+  in-memory rebuild when one is available, otherwise it is dropped.
+* When no builder is available or ``build_inline`` returns ``None`` (resource
+  ceiling), the source is listed in ``stats["needs_backfill"]``; no other
+  course or source is ever substituted and no silent legacy downgrade occurs.
+* ``stats["indexed_sources"]`` counts the sources usable for this request:
+  valid snapshots (including valid empty ones) plus sources successfully
+  rebuilt in memory. Sources that failed recovery are not counted.
+* No remote model or network call is ever made.
 
 Performance: all blocks of the course are loaded once through the T01 store,
 span texts once in batched queries, confirmed links in one query. There is no
-per-keyword table scan and no per-candidate query. The optional ``trace`` and
-``stats`` containers receive diagnostics only (candidate id, kind, score,
-score parts, channel, elimination reason, SQL count, timing); they are never
-returned to the public API.
+per-keyword table scan and no per-candidate query. ``stats["sql_count"]``
+counts every SQL statement issued by the engine (including store and inline
+builder statements) so it can be cross-checked with SQLite's trace callback.
+The optional ``trace`` and ``stats`` containers receive diagnostics only
+(candidate id, kind, score, score parts, channel, elimination reason, SQL
+count, timing); they are never returned to the public API.
 """
 
 from __future__ import annotations
@@ -49,7 +58,7 @@ import json
 import re
 import time
 
-from app.services.retrieval import normalize, query as query_module, rank, store
+from app.services.retrieval import indexer, normalize, query as query_module, rank, store
 from app.services.retrieval.types import Hit, Query, RetrievalIndexError, Subject
 
 # Safety cap per recall channel (contract §3.2 allows at most 20).
@@ -404,22 +413,29 @@ def _page_order(meta):
     return order
 
 
-def _resolve_inline_indexer():
-    """The production in-memory builder (T04), or None when not available."""
-    try:
-        from app.services.retrieval import indexer
-    except ImportError:
-        return None
-    return indexer if hasattr(indexer, "build_inline") else None
+class _CountingDB:
+    """Delegating connection that counts every SQL statement executed."""
+
+    __slots__ = ("_db", "_owner")
+
+    def __init__(self, db, owner):
+        self._db = db
+        self._owner = owner
+
+    def execute(self, sql, params=()):
+        self._owner.sql_count += 1
+        return self._db.execute(sql, params)
+
+    def __getattr__(self, name):
+        return getattr(self._db, name)
 
 
 class _Context:
     def __init__(self, db, cid, role, stats):
-        self.db = db
         self.cid = cid
         self.stats = stats
         self.sql_count = 0
-        self._idxer = _resolve_inline_indexer()
+        self.db = _CountingDB(db, self)
         self.sources = self._query(
             """SELECT id FROM sources
                WHERE course_id=? AND superseded_at IS NULL
@@ -438,49 +454,54 @@ class _Context:
         self.stats["blocks_scanned"] = len(self.blocks)
 
     def _query(self, sql, params=()):
-        self.sql_count += 1
         return self.db.execute(sql, params).fetchall()
 
     def _inline_build(self, source_id):
-        """Best-effort in-memory rebuild of one unindexed source (read-only).
+        """In-memory rebuild of one source through the T04 indexer (read-only).
 
-        Returns the blocks, or None when no builder exists or the source is
-        over the resource limit (``build_inline`` returns None). It never
+        Returns the blocks, or None when no builder is available or the source
+        exceeds the resource limit (``build_inline`` returns None). It never
         writes to the retrieval tables and never looks at another course.
+        Database failures are not swallowed.
         """
-        if self._idxer is None:
+        builder = getattr(indexer, "build_inline", None)
+        if builder is None:
             return None
-        self.sql_count += 1
         try:
-            return self._idxer.build_inline(self.db, self.cid, source_id)
+            return builder(self.db, self.cid, source_id)
         except (RetrievalIndexError, ValueError):
-            # Unbuildable source data: treat like a missing index (no damaged
-            # groups are ever read); database errors still propagate.
+            # Unbuildable source data: treat like an unusable index; no
+            # damaged groups are ever read. Database errors still propagate.
             return None
 
     def _load_blocks(self):
-        # Step 1: per source, a valid snapshot (tuple, possibly empty) or a
-        # missing/stale/damaged one (None -> try an in-memory rebuild).
+        # Step 1: per source, a status-aware snapshot read. A valid snapshot
+        # (including a valid empty one) is used directly; missing, stale,
+        # unsupported or damaged snapshots are rebuilt in memory.
         candidates = []  # (source_id, blocks, rebuilt)
         inline_sources = []
         needs_backfill = []
+        damaged_snapshots = 0
         for source_id in self.source_ids:
-            self.sql_count += 1
-            blocks = store.load(self.db, self.cid, source_id)
-            if blocks is not None and not blocks:
-                # Valid empty index: presence is known, so no rebuild is tried.
-                candidates.append((source_id, (), False))
+            blocks, status = store.load_with_status(self.db, self.cid, source_id)
+            if status == "ok":
+                # A valid empty tuple is a legitimate empty snapshot: no
+                # rebuild, no fabricated evidence.
+                candidates.append((source_id, blocks, False))
                 continue
-            if blocks is None:
-                rebuilt = self._inline_build(source_id)
-                if rebuilt is None:
-                    if self._idxer is not None:
-                        needs_backfill.append(source_id)
-                    continue
-                inline_sources.append(source_id)
-                candidates.append((source_id, rebuilt, True))
+            if status == "damaged":
+                # Storage layer rejected the whole snapshot: count it once
+                # per source and never touch its members.
+                damaged_snapshots += 1
+            # missing / stale / unsupported / damaged: the source itself is
+            # active, belongs to this course and is at its current version
+            # (the sources query above already filtered course/superseded).
+            rebuilt = self._inline_build(source_id)
+            if rebuilt is None:
+                needs_backfill.append(source_id)
                 continue
-            candidates.append((source_id, blocks, False))
+            inline_sources.append(source_id)
+            candidates.append((source_id, rebuilt, True))
 
         # Step 2: fetch span metadata once for every candidate, then validate
         # groups. A damaged group triggers a clean in-memory rebuild when one
@@ -505,14 +526,14 @@ class _Context:
 
         load_meta([blocks for _, blocks, _ in candidates])
         indexed = 0
-        damaged = 0
+        damaged_blocks = 0
         final_blocks = []
         for source_id, blocks, rebuilt in candidates:
             page_order = _page_order(meta)
             valid = [block for block in blocks
                      if self._group_valid(block, source_id, meta, page_order)]
             broken = len(blocks) - len(valid)
-            damaged += broken
+            damaged_blocks += broken
             if broken and not rebuilt:
                 clean = self._inline_build(source_id)
                 if clean is not None:
@@ -524,16 +545,19 @@ class _Context:
                     indexed += 1
                     final_blocks.extend(clean_valid)
                     continue
-                if self._idxer is not None:
-                    needs_backfill.append(source_id)
-            indexed += 1
+                needs_backfill.append(source_id)
+            if valid or not broken:
+                # A source left with zero usable groups after failed recovery
+                # is not counted as usable for this request.
+                indexed += 1
             final_blocks.extend(valid)
         self.blocks = final_blocks
         self._meta = meta
         self.stats["indexed_sources"] = indexed
         self.stats["inline_sources"] = inline_sources
         self.stats["needs_backfill"] = needs_backfill
-        self.stats["damaged_blocks"] = damaged
+        self.stats["damaged_snapshots"] = damaged_snapshots
+        self.stats["damaged_blocks"] = damaged_blocks
 
     @staticmethod
     def _group_valid(block, source_id, meta, page_order):
@@ -803,8 +827,6 @@ def retrieve(db, cid, query, *, role=None, per_subject=8, trace=None, stats=None
     if not isinstance(per_subject, int) or per_subject < 1:
         raise ValueError("per_subject must be a positive integer")
     ctx = _Context(db, cid, role, stats)
-    stats.setdefault("sources", len(ctx.source_ids))
-    stats.setdefault("blocks_scanned", len(ctx.blocks))
     mode = "locate" if _wants_locate(query.intent) else "question"
     aspect = query.aspect
     cues = _aspect_cues(query)

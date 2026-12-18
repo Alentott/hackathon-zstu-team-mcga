@@ -641,14 +641,16 @@ def test_invalidated_evidence_snapshot_and_source_version_are_not_read(db, monke
     # Source version changes: old snapshot is stale and not read.
     db.execute("UPDATE sources SET version=2 WHERE id=?", (source_id,))
     db.commit()
-    # Without an in-memory builder the stale source contributes nothing.
+    # Without an in-memory builder the stale source contributes nothing and
+    # is flagged for backfill (never a silent legacy switch).
     with monkeypatch.context() as patch:
-        patch.setattr(engine, "_resolve_inline_indexer", lambda: None)
-        _, stale = run(db, cid, "什么是速度", "explain")
+        patch.setattr(engine.indexer, "build_inline", lambda *a, **k: None)
+        stats_free = {}
+        _, stale = run(db, cid, "什么是速度", "explain", stats=stats_free)
         assert stale == ()
+        assert stats_free["needs_backfill"] == [source_id]
     # With a builder the source is rebuilt in memory instead of reading the
     # stale snapshot; retrieval still writes nothing and leaves it stale.
-    _fake_indexer(monkeypatch, _inline_builder)
     stats = {}
     _, rebuilt = run(db, cid, "什么是速度", "explain", stats=stats)
     assert rebuilt and stats["inline_sources"] == [source_id]
@@ -687,10 +689,8 @@ def _inline_builder(db, cid, source_id):
 
 
 def _fake_indexer(monkeypatch, builder):
-    """Install a stand-in ``app.services.retrieval.indexer`` module."""
-    import types
-
-    from app.services import retrieval as retrieval_pkg
+    """Install a stand-in inline builder on the real T04 indexer module."""
+    from app.services.retrieval import engine, indexer
 
     calls = []
 
@@ -698,9 +698,8 @@ def _fake_indexer(monkeypatch, builder):
         calls.append((cid, source_id))
         return builder(db, cid, source_id)
 
-    monkeypatch.setattr(
-        retrieval_pkg, "indexer",
-        types.SimpleNamespace(build_inline=build_inline), raising=False)
+    monkeypatch.setattr(engine.indexer, "build_inline", build_inline)
+    monkeypatch.setattr(indexer, "build_inline", build_inline)
     return calls
 
 
@@ -781,25 +780,33 @@ def test_damaged_persisted_group_is_never_used_and_inline_rebuild_replaces_it(db
     db.commit()
     assert tampered == 1
 
-    # Without a builder the damaged group is dropped, never quoted (even when
-    # the block still contains the subject).
+    # Storage layer rejects the whole damaged snapshot at load time, so the
+    # retrieval layer never receives its members.
+    assert store.load_with_status(db, cid, "s1") == (None, "damaged")
     stats = {}
     with monkeypatch.context() as patch:
-        patch.setattr(engine, "_resolve_inline_indexer", lambda: None)
+        patch.setattr(engine.indexer, "build_inline", lambda *a, **k: None)
         _, hits = run(db, cid, "什么是双向队列", "explain", stats=stats)
-        assert stats["damaged_blocks"] == 1
+        assert stats["damaged_snapshots"] == 1
+        assert stats["damaged_blocks"] == 0
+        assert stats["needs_backfill"] == ["s1"]
+        assert stats["indexed_sources"] == 0
         for hit in hits:
             assert "供了更高的灵活性" not in joined_quote(db, hit)
         assert all(h.block.kind != "definition" for h in hits)
 
-    # With a local in-memory rebuild the clean group is used instead.
-    calls = _fake_indexer(monkeypatch, _inline_builder)
+    # With the real T04 inline builder the clean group is rebuilt in memory.
+    stats = {}
     _, rebuilt = run(db, cid, "什么是双向队列", "explain", stats=stats)
+    assert stats["damaged_snapshots"] == 1
+    assert stats["damaged_blocks"] == 0
+    assert stats["inline_sources"] == ["s1"]
+    assert stats["needs_backfill"] == []
+    assert stats["indexed_sources"] == 1
     assert rebuilt and rebuilt[0].block.kind == "definition"
     assert len(rebuilt[0].block.span_ids) == 2
     first, second = (span_text(db, sid)[1] for sid in rebuilt[0].block.span_ids)
     assert first.endswith("提") and second.startswith("供了")
-    assert calls == [(cid, "s1")]
     # Retrieval stays read-only: the persisted snapshot is not repaired in place.
     persisted = db.execute(
         "SELECT span_ids_json FROM retrieval_blocks WHERE span_ids_json LIKE '%,%' LIMIT 1"
@@ -991,13 +998,18 @@ def test_search_v2_truncates_by_complete_group_and_limit_counts_items(db):
     assert len(items3) == 3
     assert items3[:2] == items
 
-    # A limit smaller than the leading group keeps the group whole rather than
-    # emitting a truncated fragment.
-    whole = search_service.search(db, cid, "双向队列", role="textbook", limit=1, engine="v2")
-    assert [item["quote"] for item in whole] == [item["quote"] for item in items]
-    for item in whole:
+    # limit=1 cannot hold the leading two-span definition group: the group is
+    # skipped whole (never truncated) and the next group that fits is used.
+    one = search_service.search(db, cid, "双向队列", role="textbook", limit=1, engine="v2")
+    assert len(one) == 1
+    assert one[0]["quote"] not in {item["quote"] for item in items}
+    assert "双向队列" in one[0]["quote"]
+    for item in one:
         assert set(item) == {"id", "source_id", "name", "role", "version", "ordinal",
                              "pdf_page", "printed_label", "start", "end", "quote"}
+    # The internal group itself stays complete for T06.
+    q, hits = run(db, cid, "双向队列", "keyword")
+    assert len(hits[0].block.span_ids) == 2
 
 
 def test_search_v2_compare_interleaves_sides_and_keeps_offsets(db):
@@ -1012,19 +1024,22 @@ def test_search_v2_compare_interleaves_sides_and_keeps_offsets(db):
     assert "先入后出" in items[0]["quote"] and "先入先出" in items[1]["quote"]
 
 
-def test_search_v2_falls_back_to_legacy_when_no_snapshot_exists(db, monkeypatch):
+def test_search_v2_rebuilds_missing_snapshot_in_memory_and_never_switches_engine(db, monkeypatch):
     cid = "c1"
     # persist=False: source and spans exist, but no T04 index snapshot yet.
     seed_source(db, cid, [
         "5.1 栈\n栈（stack）是一种遵循先入后出逻辑的线性数据结构。",
     ], persist=False)
+    # The legacy ranker must not run when V2 is explicitly selected.
+    def forbidden_legacy(*args, **kwargs):
+        raise AssertionError("explicit v2 must not silently fall back to legacy")
+
+    monkeypatch.setattr(search_service, "_rank", forbidden_legacy)
     items = search_service.search(db, cid, "先入后出", role="textbook", limit=4, engine="v2")
     assert items and "先入后出" in items[0]["quote"]
-    # No snapshot was fabricated by retrieval.
+    # In-memory rebuild only: retrieval never fabricates a persisted snapshot.
     assert db.execute("SELECT count(*) FROM retrieval_sources").fetchone()[0] == 0
-
-    legacy = search_service.search(db, cid, "先入后出", role="textbook", limit=4)
-    assert [i["id"] for i in items] == [i["id"] for i in legacy]
+    assert db.execute("SELECT count(*) FROM retrieval_blocks").fetchone()[0] == 0
 
 
 def test_search_legacy_default_is_unchanged_and_env_switch_is_read(monkeypatch, client):
@@ -1034,20 +1049,18 @@ def test_search_legacy_default_is_unchanged_and_env_switch_is_read(monkeypatch, 
     assert legacy and all("循环队列" not in item["quote"] for item in legacy)
     assert any("普通队列" in item["quote"] for item in legacy)
 
+    # The route reads the app Settings (not the process environment), so the
+    # demo course keeps its legacy behaviour even if the env var changes.
     monkeypatch.setenv("RETRIEVAL_ENGINE", "v2")
-    # The switch is read. Demo sources may or may not hold a V2 snapshot
-    # (T04 auto-indexing): without one the documented fallback serves legacy.
     v2 = client.get(base + "/search", params={"q": "普通队列", "role": "textbook"}).json()["items"]
     assert v2 and "普通队列" in v2[0]["quote"]
-    has_snapshot = client.get(base + "/search", params={"q": "普通队列", "role": "textbook"}).status_code == 200
-    assert has_snapshot
-    if "循环队列" not in v2[0]["quote"]:
-        # Fallback or v2 both rank the plain queue first; legacy is untouched.
-        assert any("普通队列" in item["quote"] for item in legacy)
+    assert all(item["role"] == "textbook" for item in v2)
 
 
-def test_public_search_api_never_leaks_internal_scores(monkeypatch, client, settings):
-    monkeypatch.setenv("RETRIEVAL_ENGINE", "v2")
+def test_public_search_api_never_leaks_internal_scores(monkeypatch, client, settings, app):
+    # The route reads the app Settings; configure it the same way the upload
+    # route does (not through the process environment).
+    app.state.settings.retrieval_engine = "v2"
     course = client.post("/api/v1/courses", json={"mode": "custom", "title": "打分"}).json()
     cid = course["id"]
     base = f"/api/v1/courses/{cid}"
@@ -1055,21 +1068,9 @@ def test_public_search_api_never_leaks_internal_scores(monkeypatch, client, sett
                          data={"role": "textbook"}, files=pdf_file(
                              "5.1 栈", "栈（stack）是一种遵循先入后出逻辑的线性数据结构。"))
     assert upload.status_code == 201, upload.text
-    source_id = upload.json()["source"]["id"]
-    # Fill the T01 snapshot directly (stands in for the pending T04 indexer).
-    from app.services.retrieval import structure as retrieval_structure
-    from app.services.retrieval.types import PageInput, SpanRef
+    # The upload route uses the real T04 indexer and persists the snapshot.
     with closing(connect(settings)) as db:
-        pages = []
-        for page in db.execute("SELECT id, ordinal, text FROM pages WHERE source_id=? ORDER BY ordinal",
-                               (source_id,)).fetchall():
-            rows = db.execute("SELECT id, start, end FROM spans WHERE page_id=? ORDER BY start",
-                              (page["id"],)).fetchall()
-            pages.append(PageInput(source_id, page["ordinal"], page["text"],
-                                   tuple(SpanRef(r["id"], r["start"], r["end"]) for r in rows)))
-        blocks = retrieval_structure.analyze(tuple(pages))
-        store.replace(db, cid, source_id, 1, blocks)
-        db.commit()
+        assert store.load(db, cid, upload.json()["source"]["id"])
     response = client.get(base + "/search", params={"q": "栈", "role": "textbook"})
     assert response.status_code == 200
     items = response.json()["items"]

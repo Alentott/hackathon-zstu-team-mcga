@@ -133,28 +133,42 @@ def search(db: sqlite3.Connection, cid: str, q: str, role=None, limit=4,
 
 
 def _v2_search(db, cid, q, role, limit):
-    """Unified recall/ranking path (T05). Returns None when no index exists."""
+    """Unified recall/ranking path (T05).
+
+    The engine was explicitly selected, so this path never degrades to the
+    legacy ranker: a missing, damaged or over-limit index is rebuilt in memory
+    or yields fewer/zero items (with a diagnostic ``stats`` record), never a
+    silent engine switch. ``limit`` counts single Evidence rows; a complete
+    evidence group (one or more spans) is emitted whole or not at all.
+    """
     from app.services.retrieval import engine as retrieval_engine, rank
 
     query = retrieval_engine.prepare(db, cid, q, "keyword")
     stats = {}
     hits = retrieval_engine.retrieve(
         db, cid, query, role=role, per_subject=max(limit, 8), stats=stats)
-    if not stats.get("indexed_sources"):
-        # No valid snapshot for the requested sources: fall back to legacy.
-        return None
     if len(query.subjects) > 1:
         hits = rank.interleave(hits)
     # /search counts single Evidence rows; a multi-span evidence group is
     # always emitted whole so a cross-line definition never arrives as half.
+    # A group that does not fit the remaining capacity is skipped (the next
+    # group that does fit may still be emitted); the result never exceeds
+    # ``limit`` and is never padded with a truncated fragment.
     items = []
     seen = set()
     for hit in hits:
         if len(items) >= limit:
             break
         key = hit.block.span_ids
-        if key in seen:
+        # Dedupe by Evidence ID. A group that overlaps an already emitted
+        # group would arrive incomplete if only its unseen members were
+        # emitted, so it is skipped rather than treated as a separate answer.
+        if any(sid in seen for sid in key):
             continue
-        seen.add(key)
-        items.extend(evidence(db, cid, sid) for sid in key)
+        new_ids = [sid for sid in key if sid not in seen]
+        if not new_ids or len(items) + len(new_ids) > limit:
+            continue
+        for sid in new_ids:
+            seen.add(sid)
+            items.append(evidence(db, cid, sid))
     return items
