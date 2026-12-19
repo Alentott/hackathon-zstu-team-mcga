@@ -1276,3 +1276,11 @@ def test_economics_corpus_e01_prefers_formal_definition_over_summary(db, tmp_pat
     _, demand_qty = run(db, cid, "什么是需求量", "explain", role="textbook")
     assert hit_pages(db, demand_qty)[0] == 3
     assert "某一特定价格" in joined_quote(db, demand_qty[0])
+
+
+def test_keyword_literal_precedes_confirmed_related_definition(db):
+    cid = "keyword-linked"
+    _, pages = seed_source(db, cid, ["队列是一种线性数据结构。", "# 初始化队首指针"])
+    add_link(db, add_concept(db, cid, "队列"), pages[0].spans[0].id)
+    items = search_service.search(db, cid, "队首指针", role="textbook", limit=1, engine="v2")
+    assert "队首指针" in items[0]["quote"]

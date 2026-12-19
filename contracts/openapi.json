@@ -349,11 +349,81 @@
         "title": "AttemptResult",
         "type": "object"
       },
+      "BatchConfirmItem": {
+        "additionalProperties": false,
+        "properties": {
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "candidate_id"
+        ],
+        "title": "BatchConfirmItem",
+        "type": "object"
+      },
+      "BatchConfirmRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BatchConfirmItem"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "source_id",
+          "items"
+        ],
+        "title": "BatchConfirmRequest",
+        "type": "object"
+      },
+      "BatchConfirmResult": {
+        "properties": {
+          "created_count": {
+            "title": "Created Count",
+            "type": "integer"
+          },
+          "mapping": {
+            "items": {
+              "$ref": "#/components/schemas/ConfirmedCandidate"
+            },
+            "title": "Mapping",
+            "type": "array"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "created_count",
+          "mapping"
+        ],
+        "title": "BatchConfirmResult",
+        "type": "object"
+      },
       "Body_create_source_api_v1_courses__cid__sources_post": {
         "properties": {
           "file": {
             "anyOf": [
               {
+                "contentMediaType": "application/octet-stream",
                 "format": "binary",
                 "type": "string"
               },
@@ -454,6 +524,58 @@
           "origin"
         ],
         "title": "Candidate",
+        "type": "object"
+      },
+      "CandidateDetail": {
+        "properties": {
+          "aliases": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Aliases",
+            "type": "array"
+          },
+          "already_confirmed": {
+            "title": "Already Confirmed",
+            "type": "boolean"
+          },
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "section_path": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Section Path",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "candidate_id",
+          "title",
+          "aliases",
+          "section_path",
+          "reason",
+          "evidence",
+          "already_confirmed"
+        ],
+        "title": "CandidateDetail",
         "type": "object"
       },
       "Challenge": {
@@ -707,6 +829,24 @@
         "title": "Confirmation",
         "type": "object"
       },
+      "ConfirmedCandidate": {
+        "properties": {
+          "candidate_id": {
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "concept_id": {
+            "title": "Concept Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "candidate_id",
+          "concept_id"
+        ],
+        "title": "ConfirmedCandidate",
+        "type": "object"
+      },
       "Course": {
         "additionalProperties": false,
         "properties": {
@@ -817,6 +957,109 @@
           "last_feedback"
         ],
         "title": "Current",
+        "type": "object"
+      },
+      "DiscoverRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "offset": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "source_id"
+        ],
+        "title": "DiscoverRequest",
+        "type": "object"
+      },
+      "DiscoverResult": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/CandidateDetail"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/DiscoverySection"
+            },
+            "title": "Sections",
+            "type": "array"
+          },
+          "source_id": {
+            "title": "Source Id",
+            "type": "string"
+          },
+          "source_version": {
+            "title": "Source Version",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "truncated": {
+            "title": "Truncated",
+            "type": "boolean"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "revision",
+          "source_id",
+          "source_version",
+          "sections",
+          "candidates",
+          "warnings",
+          "total",
+          "truncated"
+        ],
+        "title": "DiscoverResult",
+        "type": "object"
+      },
+      "DiscoverySection": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "path": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Path",
+            "type": "array"
+          }
+        },
+        "required": [
+          "path",
+          "label"
+        ],
+        "title": "DiscoverySection",
         "type": "object"
       },
       "Evidence": {
@@ -1699,6 +1942,24 @@
         "title": "Question",
         "type": "object"
       },
+      "QuestionChoice": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ],
+        "title": "QuestionChoice",
+        "type": "object"
+      },
       "QuestionCreated": {
         "properties": {
           "id": {
@@ -1715,6 +1976,92 @@
           "revision"
         ],
         "title": "QuestionCreated",
+        "type": "object"
+      },
+      "QuestionDetail": {
+        "properties": {
+          "answer_id": {
+            "title": "Answer Id",
+            "type": "string"
+          },
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/QuestionChoice"
+            },
+            "title": "Choices",
+            "type": "array"
+          },
+          "explanation": {
+            "title": "Explanation",
+            "type": "string"
+          },
+          "prompt": {
+            "title": "Prompt",
+            "type": "string"
+          }
+        },
+        "required": [
+          "prompt",
+          "choices",
+          "answer_id",
+          "explanation"
+        ],
+        "title": "QuestionDetail",
+        "type": "object"
+      },
+      "QuestionDraftInput": {
+        "additionalProperties": false,
+        "properties": {
+          "concept_ids": {
+            "items": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Concept Ids",
+            "type": "array"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "concept_ids"
+        ],
+        "title": "QuestionDraftInput",
+        "type": "object"
+      },
+      "QuestionDraftResult": {
+        "properties": {
+          "pairs": {
+            "items": {
+              "$ref": "#/components/schemas/QuestionPair"
+            },
+            "title": "Pairs",
+            "type": "array"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/SkippedConcept"
+            },
+            "title": "Skipped",
+            "type": "array"
+          }
+        },
+        "required": [
+          "revision",
+          "pairs",
+          "skipped"
+        ],
+        "title": "QuestionDraftResult",
         "type": "object"
       },
       "QuestionInput": {
@@ -1789,6 +2136,106 @@
           "explanation"
         ],
         "title": "QuestionInput",
+        "type": "object"
+      },
+      "QuestionPair": {
+        "properties": {
+          "concept_id": {
+            "title": "Concept Id",
+            "type": "string"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Ids",
+            "type": "array"
+          },
+          "initial": {
+            "$ref": "#/components/schemas/QuestionDetail"
+          },
+          "pair_id": {
+            "title": "Pair Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "variant": {
+            "$ref": "#/components/schemas/QuestionDetail"
+          }
+        },
+        "required": [
+          "concept_id",
+          "pair_id",
+          "title",
+          "evidence_ids",
+          "initial",
+          "variant"
+        ],
+        "title": "QuestionPair",
+        "type": "object"
+      },
+      "QuestionPairConfirmInput": {
+        "additionalProperties": false,
+        "properties": {
+          "concept_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Concept Id",
+            "type": "string"
+          },
+          "pair_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Pair Id",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision",
+          "concept_id",
+          "pair_id"
+        ],
+        "title": "QuestionPairConfirmInput",
+        "type": "object"
+      },
+      "QuestionPairConfirmed": {
+        "properties": {
+          "concept_id": {
+            "title": "Concept Id",
+            "type": "string"
+          },
+          "initial_id": {
+            "title": "Initial Id",
+            "type": "string"
+          },
+          "pair_id": {
+            "title": "Pair Id",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "variant_id": {
+            "title": "Variant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "concept_id",
+          "pair_id",
+          "initial_id",
+          "variant_id"
+        ],
+        "title": "QuestionPairConfirmed",
         "type": "object"
       },
       "RecentCall": {
@@ -2144,6 +2591,32 @@
         "title": "SessionInfo",
         "type": "object"
       },
+      "SkippedConcept": {
+        "properties": {
+          "concept_id": {
+            "title": "Concept Id",
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "INSUFFICIENT_EVIDENCE",
+              "AMBIGUOUS",
+              "NO_DISTRACTOR",
+              "ALREADY_PAIRED",
+              "EXISTING_QUESTION",
+              "OUT_OF_SCOPE"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "concept_id",
+          "reason"
+        ],
+        "title": "SkippedConcept",
+        "type": "object"
+      },
       "Source": {
         "properties": {
           "empty_ordinals": {
@@ -2496,6 +2969,13 @@
       },
       "ValidationError": {
         "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
           "loc": {
             "items": {
               "anyOf": [
@@ -2552,7 +3032,7 @@
   },
   "info": {
     "title": "TraceReview",
-    "version": "1.0"
+    "version": "2.0.0-beta.1"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -2789,6 +3269,106 @@
         "summary": "Create Concept"
       }
     },
+    "/api/v1/courses/{cid}/concepts/batch": {
+      "post": {
+        "description": "Confirm multiple candidate knowledge points atomically.\n\nAll items are validated before any are committed. If any item fails validation,\nthe entire batch is rejected with no changes to concepts or links.\n\nValidation includes:\n- Revision check (must match current course revision)\n- Source validity (must be active textbook in this course)\n- Candidate verification (re-compute from scratch to prevent spoofing)\n- No duplicate titles or already-confirmed concepts with same name\n- Evidence integrity (all spans must exist and be valid)\n\nOn success, creates concepts and links atomically, bumps revision once.\nOn failure, zero concepts created, zero links created, revision unchanged.",
+        "operationId": "batch_confirm_api_v1_courses__cid__concepts_batch_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchConfirmRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchConfirmResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Batch Confirm"
+      }
+    },
+    "/api/v1/courses/{cid}/discover": {
+      "post": {
+        "description": "Discover candidate knowledge points from a textbook source.\n\nThis is a read-only operation that does not modify any data or bump revision.\nIt extracts definition blocks, validates them against anti-false-positive rules,\nand returns candidates with their evidence for user confirmation.",
+        "operationId": "discover_api_v1_courses__cid__discover_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscoverRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoverResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Discover"
+      }
+    },
     "/api/v1/courses/{cid}/evidence/{eid}": {
       "get": {
         "operationId": "get_evidence_api_v1_courses__cid__evidence__eid__get",
@@ -2874,6 +3454,106 @@
           }
         },
         "summary": "Concept Map"
+      }
+    },
+    "/api/v1/courses/{cid}/question-drafts": {
+      "post": {
+        "description": "Preview question pairs for confirmed concepts without modifying database.",
+        "operationId": "preview_question_drafts_api_v1_courses__cid__question_drafts_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuestionDraftInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionDraftResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Question Drafts"
+      }
+    },
+    "/api/v1/courses/{cid}/question-pairs": {
+      "post": {
+        "description": "Confirm and save a question pair atomically.",
+        "operationId": "confirm_question_pair_api_v1_courses__cid__question_pairs_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuestionPairConfirmInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionPairConfirmed"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm Question Pair"
       }
     },
     "/api/v1/courses/{cid}/questions": {

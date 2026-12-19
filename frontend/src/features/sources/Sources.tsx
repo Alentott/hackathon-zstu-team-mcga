@@ -6,7 +6,8 @@ import SourceSlots from './SourceSlots'
 import AlignmentEditor from './AlignmentEditor'
 import QuestionEditor from './QuestionEditor'
 import EvidenceSearch from './EvidenceSearch'
-import { Materials, message } from './materials'
+import LearningSetup from './LearningSetup'
+import { Materials, message, type LearningSetupTrigger } from './materials'
 import './sources.css'
 
 interface Props {
@@ -39,6 +40,10 @@ function CourseSources({ course, onChange, onStudy }: Props) {
   const previousSources = useRef<Source[]>([])
   const [linkGeneration, setLinkGeneration] = useState(0)
   const demo = course.mode === 'demo'
+
+  // T11: Learning setup trigger state
+  const [learningSetupTrigger, setLearningSetupTrigger] = useState<LearningSetupTrigger | null>(null)
+  const closeLearningSetup = () => setLearningSetupTrigger(null)
 
   function refresh() {
     open('')
@@ -108,6 +113,9 @@ function CourseSources({ course, onChange, onStudy }: Props) {
             refresh()
             onChange()
           },
+          // T11: Learning setup trigger
+          learningSetupTrigger,
+          setLearningSetupTrigger,
         }}>
           <SourceSlots key={`slots-${linkGeneration}`} />
           {notice && <div role="status" className="src-note row"><CheckCircle2 size={17} />{notice}</div>}
@@ -130,6 +138,17 @@ function CourseSources({ course, onChange, onStudy }: Props) {
             )}
           </section>
           {evidence && <EvidenceDrawer cid={course.id} id={evidence} onClose={() => open('')} />}
+
+          {/* T11: Learning setup dialog */}
+          {learningSetupTrigger && (
+            <LearningSetup
+              sourceId={learningSetupTrigger.sourceId}
+              role={learningSetupTrigger.role}
+              revision={learningSetupTrigger.revision}
+              deduplicated={learningSetupTrigger.deduplicated}
+              onClose={closeLearningSetup}
+            />
+          )}
         </Materials.Provider>
       )}
     </section>

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BookOpen, FilePenLine, Plus, Presentation, Replace, Tags } from 'lucide-react'
+import { BookOpen, FilePenLine, Play, Plus, Presentation, Replace, Tags } from 'lucide-react'
 import type { Source } from '../../api/client'
 import { roleNames } from '../evidence/QuotePanel'
 import UploadQueue from './UploadQueue'
@@ -16,9 +16,19 @@ type Action =
   | { kind: 'label'; source: Source }
 
 export default function SourceSlots() {
-  const { sources, locked } = useMaterials()
+  const { sources, locked, setLearningSetupTrigger, map } = useMaterials()
   const [action, setAction] = useState<Action>()
   const close = () => setAction(undefined)
+
+  // T11: Handler to start learning setup for a textbook
+  const handleStartLearning = (source: Source) => {
+    setLearningSetupTrigger({
+      sourceId: source.id,
+      role: source.role as Role,
+      revision: map.revision,
+      deduplicated: false,
+    })
+  }
   return (
     <div className="stack">
       <div className="src-slots">
@@ -46,6 +56,13 @@ export default function SourceSlots() {
                         <button className="btn small" disabled={locked || !!action}
                           onClick={() => setAction({ kind: 'label', source })}>
                           <Tags size={15} />改印刷标签
+                        </button>
+                      )}
+                      {/* T11: Start learning setup for textbooks */}
+                      {source.role === 'textbook' && (
+                        <button className="btn small" disabled={locked || !!action}
+                          onClick={() => handleStartLearning(source)}>
+                          <Play size={15} />开始学习
                         </button>
                       )}
                       <button className="btn small" disabled={locked || !!action}

@@ -138,10 +138,74 @@ def quoted_or_missing(*items):
     return quoted(list({item["id"]: item for item in items}.values()), "textbook")
 
 
-def decide(db, cid, question, intent):
+def _v2_textbook(db, cid, question, intent):
+    from app.services.retrieval import engine, facts, relations, support
+    from app.services.retrieval.types import Query, Subject
+
+    if re.search(r"出处|原文|第几页|哪一页|在哪页|在哪一页|来自哪", question):
+        intent = "source"
+    from dataclasses import replace
+
+    core = relations.unwrap(question, source=intent == "source")
+    query = support.refine(engine.prepare(db, cid, core, intent))
+    if core != question:
+        query = replace(query, raw=question)
+    query = facts.refine(query)
+    # The existing alias chooser may select one whole, confirmed definition.
+    # Never let it split a multi-span group or choose for an unknown alias.
+    if query.ambiguous and len(query.subjects) == 1 and intent == "explain":
+        choices = _alias_options(db, cid, _subject(question))
+        if 1 < len(choices) <= 3 and len({i["id"] for i in choices.values()}) == len(choices):
+            for title, item in choices.items():
+                # This title came from a confirmed definition. Expanding its
+                # shared alias again would reintroduce every competing title.
+                specific = Query(title, intent, (Subject(title),), aspect="definition",
+                                 constraints=query.constraints)
+                stats = {}
+                hits = engine.retrieve(db, cid, specific, role="textbook", stats=stats)
+                checked = support.assess(db, cid, specific, hits)
+                if (not checked.ok or stats.get("needs_backfill") or len(checked.groups) != 1
+                        or checked.groups[0].block.span_ids != (item["id"],)):
+                    return insufficient("ambiguous_subject")
+            return quoted(list(choices.values()), "textbook")
+    stats = {}
+    hits = engine.retrieve(db, cid, query, role="textbook", stats=stats, hybrid=True)
+    checked = support.assess(db, cid, query, hits)
+    if not checked.ok and checked.reason != "conflict":
+        if stats.get("needs_backfill"):
+            return insufficient("needs_backfill", "部分资料需要补建索引，请先补建再查证。")
+        if checked.reason == "ambiguous_subject":
+            return insufficient(checked.reason, "请明确要查证的概念或章节。")
+        from .retrieval import semantic
+        return semantic.resolve(db, cid, query) or insufficient()
+    items = [evidence(db, cid, sid) for hit in checked.groups for sid in hit.block.span_ids]
+    if not checked.ok:
+        return Decision("conflict", "conflict", "教材说法不一致，请对照原文。", items)
+    if checked.reason == "local_only":
+        result = quoted(items, "local_only")
+        result.notice = "已逐项核对教材原文，仅在本地展示。"
+        return result
+    if any(h.reasons == ("local:semantic",) for h in checked.groups):
+        result = quoted(items, "local_only")
+        result.notice = "本地语义检索找到了匹配的教材原文，仅在本地展示。"
+        return result
+    if len(items) > 4 or stats.get("needs_backfill"):
+        result = quoted(items, "local_only")
+        result.notice = "当前只能展示本地原文，无法完整核验在线讲解。"
+        return result
+    return quoted(items, "source" if intent == "source" else "textbook")
+
+
+def decide(db, cid, question, intent, *, engine="legacy"):
     q = re.sub(r"\s+", "", question)
     specific = check_specifics(db, cid, q, intent)
     if specific:
+        # Allow a complete verbal equation only for V2 textbook calculations.
+        # Scope, exam, exercise and symbolic-only requests keep their strict gate.
+        if (engine == "v2" and intent == "explain" and specific.status == "insufficient"
+                and re.fullmatch(r"[一-龥]{1,24}的计算公式是什么[？?]?", q)
+                and not re.search(r"考试|必考|老师|课件|期末|原题|练习|分值|范围|教材给出", q)):
+            return _v2_textbook(db, cid, question, intent)
         return specific
     sheet = practice(db, cid, q)
     if isinstance(sheet, Decision):
@@ -153,7 +217,10 @@ def decide(db, cid, question, intent):
         if re.search(r"改成|如果|换成|改为|假如|剩余|剩下|第[二三四五六七八九十\d]+[个次]|压入什么", q):
             return insufficient("changed_conditions", "提问改变了题干条件，不能套用原题结果。")
         return calculate(db, cid, statement, item)
-    decision = calculate(db, cid, q) or _textbook(db, cid, q)
+    decision = calculate(db, cid, q)
+    if not decision:
+        decision = (_v2_textbook(db, cid, question, intent) if engine == "v2"
+                    else _textbook(db, cid, q))
     if decision.route_reason == "textbook":
         if intent == "source" or re.search(r"出处|原文|第几页|哪一页|在哪页|在哪一页|来自哪", q):
             decision.route_reason = "source"
@@ -268,7 +335,7 @@ def route(db, cid, session_id, body, request_id, settings, now, gateway=None, *,
     require_course(db, session_id, cid)
     revision(db, cid, body.revision)
     if decision is None:
-        decision = decide(db, cid, body.question, body.intent)
+        decision = decide(db, cid, body.question, body.intent, engine=settings.retrieval_engine)
     if decision.route_reason != "textbook" or body.intent not in ("compare", "explain"):
         return decision, "bypass", _NO_USAGE, None
     if body.allow_remote is not True or not available(settings, gateway):

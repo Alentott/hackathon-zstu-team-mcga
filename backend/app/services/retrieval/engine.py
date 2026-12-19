@@ -4,7 +4,7 @@ Public contract (01-技术契约 §2)::
 
     prepare(db, cid, question, intent) -> Query
     retrieve(db, cid, query, *, role=None, per_subject=8,
-             trace=None, stats=None) -> tuple[Hit, ...]
+             trace=None, stats=None, hybrid=False) -> tuple[Hit, ...]
 
 Recall channels, per subject:
 
@@ -78,6 +78,7 @@ QUALIFIERS = (
 _FOLLOW_OK = frozenset(
     "的是了在有可为与和及或之则也都就中被把将使让时里中上下前后内外一这那每各只仅不非无未"
     "如像似遵循允许表示称叫属指按照按根据通过用来"
+    "等衡增减升降反映描代表成会"
 )
 
 # A definition sentence that explicitly denies giving a definition.
@@ -812,7 +813,7 @@ def _evaluate_block(block, text, quote, subject, ctx, mode, aspect, cues, number
 # --------------------------------------------------------------------------
 
 
-def retrieve(db, cid, query, *, role=None, per_subject=8, trace=None, stats=None):
+def retrieve(db, cid, query, *, role=None, per_subject=8, trace=None, stats=None, hybrid=False):
     """Recall, filter and rank evidence groups for every subject of ``query``.
 
     Returns a tuple of :class:`Hit` in ``(subject_index, score desc, source
@@ -829,6 +830,21 @@ def retrieve(db, cid, query, *, role=None, per_subject=8, trace=None, stats=None
     ctx = _Context(db, cid, role, stats)
     mode = "locate" if _wants_locate(query.intent) else "question"
     aspect = query.aspect
+    if role == "textbook" and mode == "question" and aspect in ("facts", "row_fact"):
+        # Exact predicates are mandatory for these requests. Ranking by similarity
+        # would discard conflicts and spend time encoding unrelated paragraphs.
+        from .facts import candidates as fact_candidates
+        kept = fact_candidates(ctx, query, (), per_subject, stats)
+        stats.update(candidates_all=len(kept), candidates_kept=len(kept),
+                     channel_cap=CHANNEL_CAP, dropped_per_subject=0, sql_count=ctx.sql_count,
+                     dense_status="structured", elapsed_ms=round((time.perf_counter() - started) * 1000, 3))
+        if trace is not None:
+            for hit in kept:
+                trace.append(dict(subject_index=hit.subject_index, block_id=hit.block.span_ids[0],
+                                  kind=hit.block.kind, score=hit.score, parts={},
+                                  channels=["local:fact"], reasons=list(hit.reasons),
+                                  accepted=True, reason="verified_candidate"))
+        return kept
     cues = _aspect_cues(query)
     numbers = _NUMBER.findall(query.raw or "")
     units = _UNIT.findall(query.raw or "")
@@ -910,6 +926,11 @@ def retrieve(db, cid, query, *, role=None, per_subject=8, trace=None, stats=None
 
     # Sort globally: score desc, source order, page order, span start, anchor.
     candidates.sort(key=lambda item: (-item[1], item[2]))
+    # For literal, single-term searches, confirmed concept links should not
+    # outrank the requested phrase itself. Keep group order within each tier.
+    if query.intent == "keyword" and len(query.subjects) == 1:
+        literal = normalize.match_key(query.raw)
+        candidates.sort(key=lambda item: literal not in ctx.text_key(item[3]))
     hits = []
     order_state = {}
     for subject_index, value, sort_key, block, reasons in candidates:
@@ -919,7 +940,21 @@ def retrieve(db, cid, query, *, role=None, per_subject=8, trace=None, stats=None
 
     ordered_simple = [((key[0], key[1]), hit) for key, hit in hits]
     kept, dropped = rank.select(ordered_simple, per_subject)
-    stats["candidates_all"] = len(candidates)
+    if hybrid and role == "textbook" and mode == "question":
+        from .hybrid import fuse
+        kept = fuse(ctx, query, kept, per_subject, stats)
+        if trace is not None:
+            for hit in kept:
+                if "local:semantic" not in hit.reasons:
+                    continue
+                trace_rows.append(dict(subject_index=hit.subject_index,
+                                       block_id=hit.block.span_ids[0], kind=hit.block.kind,
+                                       score=hit.score, parts={}, channels=["local:semantic"],
+                                       reasons=list(hit.reasons), accepted=True, reason="fused"))
+    if role == "textbook" and mode == "question" and query.aspect == "relation":
+        from .facts import candidates as fact_candidates
+        kept = fact_candidates(ctx, query, kept, per_subject, stats)
+    stats["candidates_all"] = len(candidates) + stats.get("fact_groups", 0) + stats.get("dense_added", 0)
     stats["candidates_kept"] = len(kept)
     stats["channel_cap"] = CHANNEL_CAP
     stats["dropped_per_subject"] = len(dropped)

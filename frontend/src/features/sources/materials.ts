@@ -10,6 +10,14 @@ export type Alignment = paths['/api/v1/courses/{cid}/align']['post']['responses'
 export type Concept = paths['/api/v1/courses/{cid}/concepts']['post']['responses'][201]['content']['application/json']
 export type Question = paths['/api/v1/courses/{cid}/questions']['post']['responses'][201]['content']['application/json']
 
+// T11 Learning setup trigger info
+export interface LearningSetupTrigger {
+  sourceId: string
+  role: Role
+  revision: number
+  deduplicated: boolean
+}
+
 export const Materials = createContext<{
   base: string
   course: Course
@@ -21,6 +29,9 @@ export const Materials = createContext<{
   refresh: () => void
   saved: (message: string, resetLinks?: boolean) => void
   open: (id: string) => void
+  // T11: Learning setup trigger
+  learningSetupTrigger: LearningSetupTrigger | null
+  setLearningSetupTrigger: (trigger: LearningSetupTrigger | null) => void
 } | null>(null)
 
 export function useMaterials() {

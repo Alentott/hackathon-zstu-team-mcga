@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.db import get_db
-from app.services import graph, questions, report, runs
+from app.services import graph, question_drafts, questions, report, runs
 from app.services.session import utc_text
 
 router = APIRouter(prefix="/courses/{cid}")
@@ -167,6 +167,61 @@ class Report(BaseModel):
     next_concept_id: str | None
 
 
+# T10: Question draft models
+class QuestionDraftInput(Input):
+    revision: int
+    concept_ids: list[Identifier] = Field(min_length=1, max_length=50)
+
+
+class QuestionChoice(BaseModel):
+    id: str
+    text: str
+
+
+class QuestionDetail(BaseModel):
+    prompt: str
+    choices: list[QuestionChoice]
+    answer_id: str
+    explanation: str
+
+
+class QuestionPair(BaseModel):
+    concept_id: str
+    pair_id: str
+    title: str
+    evidence_ids: list[str]
+    initial: QuestionDetail
+    variant: QuestionDetail
+
+
+class SkippedConcept(BaseModel):
+    concept_id: str
+    reason: Literal[
+        "INSUFFICIENT_EVIDENCE", "AMBIGUOUS", "NO_DISTRACTOR",
+        "ALREADY_PAIRED", "EXISTING_QUESTION", "OUT_OF_SCOPE"
+    ]
+
+
+class QuestionDraftResult(BaseModel):
+    revision: int
+    pairs: list[QuestionPair]
+    skipped: list[SkippedConcept]
+
+
+class QuestionPairConfirmInput(Input):
+    revision: int
+    concept_id: Identifier
+    pair_id: Identifier
+
+
+class QuestionPairConfirmed(BaseModel):
+    revision: int
+    concept_id: str
+    pair_id: str
+    initial_id: str
+    variant_id: str
+
+
 @router.post("/questions", status_code=201, response_model=QuestionCreated)
 def add_question(cid: str, body: QuestionInput, request: Request, db: DB):
     return questions.add_question(db, cid, **body.model_dump(), now=utc_text(request.app.state.clock()))
@@ -210,3 +265,20 @@ def next_step(cid: str, rid: str, body: NextInput, request: Request, db: DB):
 @router.get("/runs/{rid}/report", response_model=Report)
 def get_report(cid: str, rid: str, db: DB):
     return report.report(db, cid, rid)
+
+
+# T10: Question draft preview (read-only)
+@router.post("/question-drafts", response_model=QuestionDraftResult)
+def preview_question_drafts(cid: str, body: QuestionDraftInput, db: DB):
+    """Preview question pairs for confirmed concepts without modifying database."""
+    return question_drafts.generate_drafts(db, cid, body.concept_ids)
+
+
+# T10: Question pair confirmation
+@router.post("/question-pairs", status_code=201, response_model=QuestionPairConfirmed)
+def confirm_question_pair(cid: str, body: QuestionPairConfirmInput, request: Request, db: DB):
+    """Confirm and save a question pair atomically."""
+    return question_drafts.confirm_pair(
+        db, cid, body.revision, body.concept_id, body.pair_id,
+        now=utc_text(request.app.state.clock()),
+    )

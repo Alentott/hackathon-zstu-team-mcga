@@ -1,4 +1,5 @@
 import hashlib
+import os
 import hmac
 import secrets
 import sqlite3
@@ -11,6 +12,8 @@ from app.errors import ApiError
 from app.repositories.courses import cleanup, require_course
 
 COOKIE = "tracereview_session"
+if os.getenv("TRACEREVIEW_SERIES") in {"v1", "v2-beta"}:
+    COOKIE += "_" + os.environ["TRACEREVIEW_SERIES"]
 LIFETIME = timedelta(hours=24)
 
 

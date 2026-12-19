@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from app.errors import ApiError
 from app.services.model_config import provider_label
+from app.services.retrieval import types as retrieval
 
 
 class RemotePreview(BaseModel):
@@ -26,7 +27,7 @@ def consent(request, cid, settings, nonce, body, items, calls=1, terms=None):
     snippets = [item["quote"] for item in items]
     payload = [request.state.session_id, cid, request.scope["path"], key, fields,
                [(item["id"], item["quote"]) for item in items], calls, terms,
-               settings.retrieval_engine]
+               settings.retrieval_engine, retrieval.INDEX_VERSION, retrieval.POLICY_VERSION]
     token = hmac.digest(nonce, json.dumps(payload, sort_keys=True).encode(), "sha256").hex()
     if body.allow_remote:
         if not hmac.compare_digest(token, body.consent_token or ""):

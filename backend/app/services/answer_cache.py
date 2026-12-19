@@ -4,6 +4,7 @@ from datetime import timedelta
 from uuid import uuid4
 
 from app.services.session import utc_text
+from app.services.retrieval import types as retrieval
 
 
 def cache_key(session_id, cid, body, evidence, plan, templates, settings, alternatives):
@@ -18,7 +19,7 @@ def cache_key(session_id, cid, body, evidence, plan, templates, settings, altern
         settings.app_mode, settings.model_base_url, settings.model_id, settings.fast_model_id,
         settings.reasoning_model_id, settings.review_enabled, settings.review_model_id,
         settings.review_output_tokens, settings.disable_review_thinking,
-        settings.retrieval_engine,
+        settings.retrieval_engine, retrieval.INDEX_VERSION, retrieval.POLICY_VERSION,
         settings.max_tokens_per_request, settings.session_daily_limit, settings.global_daily_limit,
         policy_digest(scope, approved_aliases()),
     ]

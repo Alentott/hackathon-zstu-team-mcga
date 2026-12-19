@@ -40,6 +40,9 @@ def init_db(settings: Settings) -> None:
                     statement = ""
             if statement.strip():
                 db.execute(statement)
+            if path.name == "006_knowledge.sql":
+                from app.services.retrieval.knowledge import upgrade
+                upgrade(db)
             db.execute("INSERT INTO schema_version(version) VALUES (?)", (version,))
 
 

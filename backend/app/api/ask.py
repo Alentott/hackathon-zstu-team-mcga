@@ -125,7 +125,7 @@ def ask(cid: str, body: AskInput, request: Request, db: sqlite3.Connection = Dep
     decision = None
     with state.models.lease() as (settings, gateway, nonce):
         if available(settings, gateway) and body.intent in ("explain", "compare"):
-            decision = decide(db, cid, body.question, body.intent)
+            decision = decide(db, cid, body.question, body.intent, engine=settings.retrieval_engine)
             if decision.route_reason == "textbook" and decision.evidence:
                 preview = consent(request, cid, settings, nonce, body, decision.evidence, 2)
             elif body.allow_remote and settings.app_mode != "test" and body.consent_token:

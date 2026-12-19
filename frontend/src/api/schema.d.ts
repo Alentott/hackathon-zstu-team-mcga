@@ -90,6 +90,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{cid}/concepts/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Batch Confirm
+         * @description Confirm multiple candidate knowledge points atomically.
+         *
+         *     All items are validated before any are committed. If any item fails validation,
+         *     the entire batch is rejected with no changes to concepts or links.
+         *
+         *     Validation includes:
+         *     - Revision check (must match current course revision)
+         *     - Source validity (must be active textbook in this course)
+         *     - Candidate verification (re-compute from scratch to prevent spoofing)
+         *     - No duplicate titles or already-confirmed concepts with same name
+         *     - Evidence integrity (all spans must exist and be valid)
+         *
+         *     On success, creates concepts and links atomically, bumps revision once.
+         *     On failure, zero concepts created, zero links created, revision unchanged.
+         */
+        post: operations["batch_confirm_api_v1_courses__cid__concepts_batch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{cid}/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Discover
+         * @description Discover candidate knowledge points from a textbook source.
+         *
+         *     This is a read-only operation that does not modify any data or bump revision.
+         *     It extracts definition blocks, validates them against anti-false-positive rules,
+         *     and returns candidates with their evidence for user confirmation.
+         */
+        post: operations["discover_api_v1_courses__cid__discover_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{cid}/evidence/{eid}": {
         parameters: {
             query?: never;
@@ -118,6 +175,46 @@ export interface paths {
         get: operations["concept_map_api_v1_courses__cid__map_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{cid}/question-drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Question Drafts
+         * @description Preview question pairs for confirmed concepts without modifying database.
+         */
+        post: operations["preview_question_drafts_api_v1_courses__cid__question_drafts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{cid}/question-pairs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Question Pair
+         * @description Confirm and save a question pair atomically.
+         */
+        post: operations["confirm_question_pair_api_v1_courses__cid__question_pairs_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -565,6 +662,29 @@ export interface components {
             feedback: components["schemas"]["Feedback"];
             run: components["schemas"]["Run"];
         };
+        /** BatchConfirmItem */
+        BatchConfirmItem: {
+            /** Candidate Id */
+            candidate_id: string;
+        };
+        /** BatchConfirmRequest */
+        BatchConfirmRequest: {
+            /** Items */
+            items: components["schemas"]["BatchConfirmItem"][];
+            /** Revision */
+            revision: number;
+            /** Source Id */
+            source_id: string;
+        };
+        /** BatchConfirmResult */
+        BatchConfirmResult: {
+            /** Created Count */
+            created_count: number;
+            /** Mapping */
+            mapping: components["schemas"]["ConfirmedCandidate"][];
+            /** Revision */
+            revision: number;
+        };
         /** Body_create_source_api_v1_courses__cid__sources_post */
         Body_create_source_api_v1_courses__cid__sources_post: {
             /** File */
@@ -592,6 +712,23 @@ export interface components {
              * @enum {string}
              */
             origin: "rule" | "manual" | "model";
+            /** Title */
+            title: string;
+        };
+        /** CandidateDetail */
+        CandidateDetail: {
+            /** Aliases */
+            aliases: string[];
+            /** Already Confirmed */
+            already_confirmed: boolean;
+            /** Candidate Id */
+            candidate_id: string;
+            /** Evidence */
+            evidence: components["schemas"]["Evidence"][];
+            /** Reason */
+            reason: string;
+            /** Section Path */
+            section_path: string[];
             /** Title */
             title: string;
         };
@@ -676,6 +813,13 @@ export interface components {
             /** Confirmed */
             confirmed: boolean;
         };
+        /** ConfirmedCandidate */
+        ConfirmedCandidate: {
+            /** Candidate Id */
+            candidate_id: string;
+            /** Concept Id */
+            concept_id: string;
+        };
         /** Course */
         Course: {
             /** Id */
@@ -710,6 +854,44 @@ export interface components {
             last_feedback: components["schemas"]["Feedback"] | null;
             question: components["schemas"]["Question"] | null;
             run: components["schemas"]["Run"];
+        };
+        /** DiscoverRequest */
+        DiscoverRequest: {
+            /**
+             * Offset
+             * @default 0
+             */
+            offset: number;
+            /** Revision */
+            revision: number;
+            /** Source Id */
+            source_id: string;
+        };
+        /** DiscoverResult */
+        DiscoverResult: {
+            /** Candidates */
+            candidates: components["schemas"]["CandidateDetail"][];
+            /** Revision */
+            revision: number;
+            /** Sections */
+            sections: components["schemas"]["DiscoverySection"][];
+            /** Source Id */
+            source_id: string;
+            /** Source Version */
+            source_version: number;
+            /** Total */
+            total: number;
+            /** Truncated */
+            truncated: boolean;
+            /** Warnings */
+            warnings: string[];
+        };
+        /** DiscoverySection */
+        DiscoverySection: {
+            /** Label */
+            label: string;
+            /** Path */
+            path: string[];
         };
         /** Evidence */
         Evidence: {
@@ -979,12 +1161,46 @@ export interface components {
             /** Prompt */
             prompt: string;
         };
+        /** QuestionChoice */
+        QuestionChoice: {
+            /** Id */
+            id: string;
+            /** Text */
+            text: string;
+        };
         /** QuestionCreated */
         QuestionCreated: {
             /** Id */
             id: string;
             /** Revision */
             revision: number;
+        };
+        /** QuestionDetail */
+        QuestionDetail: {
+            /** Answer Id */
+            answer_id: string;
+            /** Choices */
+            choices: components["schemas"]["QuestionChoice"][];
+            /** Explanation */
+            explanation: string;
+            /** Prompt */
+            prompt: string;
+        };
+        /** QuestionDraftInput */
+        QuestionDraftInput: {
+            /** Concept Ids */
+            concept_ids: string[];
+            /** Revision */
+            revision: number;
+        };
+        /** QuestionDraftResult */
+        QuestionDraftResult: {
+            /** Pairs */
+            pairs: components["schemas"]["QuestionPair"][];
+            /** Revision */
+            revision: number;
+            /** Skipped */
+            skipped: components["schemas"]["SkippedConcept"][];
         };
         /** QuestionInput */
         QuestionInput: {
@@ -1004,6 +1220,41 @@ export interface components {
             revision: number;
             /** Variant Of */
             variant_of?: string | null;
+        };
+        /** QuestionPair */
+        QuestionPair: {
+            /** Concept Id */
+            concept_id: string;
+            /** Evidence Ids */
+            evidence_ids: string[];
+            initial: components["schemas"]["QuestionDetail"];
+            /** Pair Id */
+            pair_id: string;
+            /** Title */
+            title: string;
+            variant: components["schemas"]["QuestionDetail"];
+        };
+        /** QuestionPairConfirmInput */
+        QuestionPairConfirmInput: {
+            /** Concept Id */
+            concept_id: string;
+            /** Pair Id */
+            pair_id: string;
+            /** Revision */
+            revision: number;
+        };
+        /** QuestionPairConfirmed */
+        QuestionPairConfirmed: {
+            /** Concept Id */
+            concept_id: string;
+            /** Initial Id */
+            initial_id: string;
+            /** Pair Id */
+            pair_id: string;
+            /** Revision */
+            revision: number;
+            /** Variant Id */
+            variant_id: string;
         };
         /** RecentCall */
         RecentCall: {
@@ -1120,6 +1371,16 @@ export interface components {
             /** Provider */
             provider: string | null;
         };
+        /** SkippedConcept */
+        SkippedConcept: {
+            /** Concept Id */
+            concept_id: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "INSUFFICIENT_EVIDENCE" | "AMBIGUOUS" | "NO_DISTRACTOR" | "ALREADY_PAIRED" | "EXISTING_QUESTION" | "OUT_OF_SCOPE";
+        };
         /** Source */
         Source: {
             /** Empty Ordinals */
@@ -1228,6 +1489,10 @@ export interface components {
         };
         /** ValidationError */
         ValidationError: {
+            /** Context */
+            ctx?: Record<string, never>;
+            /** Input */
+            input?: unknown;
             /** Location */
             loc: (string | number)[];
             /** Message */
@@ -1438,6 +1703,76 @@ export interface operations {
             };
         };
     };
+    batch_confirm_api_v1_courses__cid__concepts_batch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchConfirmResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discover_api_v1_courses__cid__discover_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscoverRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoverResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_evidence_api_v1_courses__cid__evidence__eid__get: {
         parameters: {
             query?: never;
@@ -1488,6 +1823,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConceptMap"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_question_drafts_api_v1_courses__cid__question_drafts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionDraftInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionDraftResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_question_pair_api_v1_courses__cid__question_pairs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionPairConfirmInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionPairConfirmed"];
                 };
             };
             /** @description Validation Error */

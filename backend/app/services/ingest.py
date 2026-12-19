@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from app.errors import ApiError
 from app.repositories.files import store_pdf
+from app.services.page_labels import infer_page_labels
 from app.services.pdf_extract import extract_pdf
 from app.services.retrieval.types import RetrievalIndexError
 from app.services.search import normalize_for_search
@@ -171,6 +172,22 @@ def insert_source(db, cid, role, name, kind, digest, version, key, pages, labels
     return sid
 
 
+def _inferred_labels(pages: list[str], warnings: list) -> list[str | None] | None:
+    """Printed labels for a first-import PDF only.
+
+    A pure deterministic pass over the extracted texts (no database access);
+    a failure leaves the labels empty — manual revision still works — without
+    breaking the upload transaction.
+    """
+    try:
+        labels = infer_page_labels(pages)
+    except Exception:  # the inference itself must never fail an ingest
+        _log.warning("printed label inference failed", exc_info=True)
+        warnings.append({"ordinal": 0, "code": "PAGE_LABELS_FAILED"})
+        return None
+    return labels if any(label is not None for label in labels) else None
+
+
 def ingest(db: sqlite3.Connection, cid: str, data_dir: Path, role: str, name: str,
            content: bytes | str, replace_id: str | None = None,
            *, engine: str | None = None) -> dict:
@@ -205,11 +222,12 @@ def ingest(db: sqlite3.Connection, cid: str, data_dir: Path, role: str, name: st
         if not replace_id and len(current) >= 10:
             raise ApiError(413, "SOURCE_LIMIT", "每门课程最多保留 10 份当前资料")
         pages = extract_pdf(content) if is_pdf else [content]
+        labels = _inferred_labels(pages, index_warnings) if is_pdf else None
         with store_pdf(data_dir, content) if is_pdf else nullcontext(None) as key:
             if replace_id:
                 _retire(db, cid, replace_id)
             sid = insert_source(db, cid, role, name, "pdf" if is_pdf else "text",
-                                digest, version, key, pages,
+                                digest, version, key, pages, labels,
                                 warnings=index_warnings, engine=engine)
             rev = bump(db, cid)
             current = sources(db, cid)

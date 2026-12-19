@@ -11,7 +11,7 @@ interface Props {
 }
 
 export default function UploadQueue({ role, source, close }: Props) {
-  const { locked, map, saved } = useMaterials()
+  const { locked, map, saved, setLearningSetupTrigger } = useMaterials()
   const { send, pending, error, setError } = useCommand()
   const [paste, setPaste] = useState(source?.kind === 'text')
   const [text, setText] = useState('')
@@ -65,11 +65,34 @@ export default function UploadQueue({ role, source, close }: Props) {
     const result = await send<Upload>('/sources', body)
     if (!result) return
     const { deduplicated, source: item } = result
+
+    // T11: Trigger learning setup for textbook uploads
+    const isTextbook = role === 'textbook' && !source
+
     if (deduplicated) {
       saved(`${item.name} 已存在，重复资料未再次导入。`)
+      // Still trigger learning setup if it's a textbook and was deduplicated
+      if (isTextbook) {
+        setLearningSetupTrigger({
+          sourceId: item.id,
+          role,
+          revision: map.revision,
+          deduplicated: true,
+        })
+      }
     } else {
       const action = source ? '替换完成，关联需重审，原路线需新建。' : '导入完成，已有路线需新建。'
       saved(`${item.name} · ${action}${item.empty_ordinals.length ? '部分页缺少文字，请核对页序。' : ''}`, !!source)
+
+      // T11: Trigger learning setup for new textbook uploads
+      if (isTextbook) {
+        setLearningSetupTrigger({
+          sourceId: item.id,
+          role,
+          revision: map.revision,
+          deduplicated: false,
+        })
+      }
     }
     close()
   }

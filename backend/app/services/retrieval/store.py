@@ -33,13 +33,14 @@ def _anchors(blocks):
 def _validate_spans(db, source_id, blocks):
     wanted = {sid for block in blocks for sid in block.span_ids}
     if not wanted:
-        return
+        return {}
     marks = ",".join("?" * len(wanted))
-    found = {row["id"] for row in db.execute(
-        f"""SELECT sp.id FROM spans sp JOIN pages p ON p.id=sp.page_id
+    found = {row["id"]: row["part"] for row in db.execute(
+        f"""SELECT sp.id,substr(p.text,sp.start+1,sp.end-sp.start) AS part FROM spans sp JOIN pages p ON p.id=sp.page_id
             WHERE p.source_id=? AND sp.id IN ({marks})""", (source_id, *wanted))}
-    if wanted - found:
+    if wanted - found.keys():
         raise RetrievalIndexError("block spans outside the source")
+    return found
 
 
 def _insert_block(db, source_id, position, block):
@@ -160,14 +161,14 @@ def replace(db, cid, source_id, source_version, blocks):
         if block.source_id != source_id:
             raise RetrievalIndexError("block source mismatch")
     row = db.execute(
-        """SELECT version FROM sources
+        """SELECT version,role FROM sources
            WHERE id=? AND course_id=? AND superseded_at IS NULL""",
         (source_id, cid)).fetchone()
     if row is None:
         raise RetrievalIndexError("unknown or superseded source")
     if source_version != row["version"]:
         raise RetrievalIndexError("stale source version")
-    _validate_spans(db, source_id, blocks)
+    texts = _validate_spans(db, source_id, blocks)
     db.execute(f"SAVEPOINT {_SAVEPOINT}")
     try:
         db.execute("DELETE FROM retrieval_blocks WHERE source_id=?", (source_id,))
@@ -178,6 +179,9 @@ def replace(db, cid, source_id, source_version, blocks):
             (source_id, source_version, INDEX_VERSION, len(blocks)))
         for position, block in enumerate(blocks):
             _insert_block(db, source_id, position, block)
+        if row["role"] == "textbook":
+            from .knowledge import write
+            write(db, source_id, blocks, texts)
         db.execute(f"RELEASE {_SAVEPOINT}")
     except BaseException:
         db.execute(f"ROLLBACK TO {_SAVEPOINT}")

@@ -20,7 +20,7 @@ it.each([
   if(status==='derived')data.claims.push({text:'<b>推导</b>',kind:'derived',conditions:['条件一'],evidence_ids:['p3']})
   render(<AnswerPanel data={data} view={vi.fn()}/>)
   expect(screen.getByRole('heading').textContent).toEqual(title)
-  if(status==='conflict')expect(screen.getAllByRole('button')).toHaveLength(2)
+  if(status==='conflict')expect(screen.getAllByRole('button')).toHaveLength(4) // two cards: locate + open page
   if(status==='derived')expect(screen.getByText('<b>推导</b>').children).toHaveLength(0)
   if(!data.evidence.length)expect(screen.queryByRole('button')).toBeNull()
 })

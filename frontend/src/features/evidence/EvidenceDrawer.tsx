@@ -73,7 +73,8 @@ function Drawer({ cid, id, onClose }: Props) {
           <div className={`ev-content${evidence.pdf_page == null ? ' ev-text' : ''}`}>
             <QuotePanel evidence={evidence} />
             {evidence.pdf_page != null && (
-              <PdfPage cid={cid} sourceId={evidence.source_id} initialPage={evidence.pdf_page} />
+              <PdfPage cid={cid} sourceId={evidence.source_id} initialPage={evidence.pdf_page}
+                quotes={[evidence.quote]} />
             )}
           </div>
         )}

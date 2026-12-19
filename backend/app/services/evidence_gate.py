@@ -164,8 +164,6 @@ def practice(db, cid, q):
 
 
 def _explicit_fact(db, cid, q, topic, predicate, role="slides"):
-    from app.services.search import search
-
     # Match a complete subject immediately adjacent to its predicate. A score
     # for 链栈, or for 栈的应用, is not a score for 栈.
     topic = re.sub(r"^(?:请问|教材|给出|本次|期末|期中|考试|本课|老师|的)+", "", topic)
@@ -173,12 +171,14 @@ def _explicit_fact(db, cid, q, topic, predicate, role="slides"):
     if not topic:
         return insufficient("missing_detail")
     match = re.compile(r"(?:^|[：:，,])(?:本次|期末|期中|考试|本课|老师|教材|给出)*" + re.escape(topic) + predicate)
-    for item in search(db, cid, topic, role=role, limit=12):
+    # Exact scope and formula checks must not depend on the process-wide
+    # ranking mode or lose a matching statement beyond the first 12 hits.
+    for item in _spans(db, cid, role):
         for sentence in re.split(r"[。；\n]", item["quote"]):
             if "期中" in q and "期末" in sentence or "期末" in q and "期中" in sentence:
                 continue
             if match.search(re.sub(r"\s+|的", "", sentence)):
-                return quoted([item])
+                return quoted(_resolve(db, cid, [item["id"]]))
     return insufficient("missing_detail", "资料中没有这项明确说明，不能从其他要求推断。")
 
 
