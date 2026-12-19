@@ -1,4 +1,4 @@
-# TraceReview v2.0.0-beta.1 · 依赖与素材登记（本地运行包）
+# TraceReview v2.0.0-beta.2 · 依赖与素材登记（本地运行包）
 
 下列均为本次引入，未修改上游源码。版本以 `backend/requirements.txt`、`frontend/package-lock.json` 为准。许可凭证是对应发行包的许可文件和上游声明；本清单不是逐项法律审查。对外分发前需附完整许可证、版权声明、间接依赖及二进制资源清单。
 

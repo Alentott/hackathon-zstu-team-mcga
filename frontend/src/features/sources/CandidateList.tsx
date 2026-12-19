@@ -2,6 +2,7 @@ import { useState, useRef, useMemo } from 'react'
 import { Check, ChevronDown, ChevronRight, FileText } from 'lucide-react'
 import { useMaterials } from './materials'
 import { batchConfirmConcepts } from './discovery'
+import { sectionKey, UNSORTED } from './types'
 import type { DiscoverResponse, Candidate } from './types'
 
 interface Props {
@@ -16,32 +17,66 @@ export default function CandidateList({ data, onConfirm, onCancel }: Props) {
   const { base, course, locked, open } = useMaterials()
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [confirming, setConfirming] = useState(false)
-  const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set(data.sections.map(s => s.path)))
+  const [collapsedSections, setCollapsedSections] = useState<Set<string>>(new Set())
   const [error, setError] = useState('')
 
   // Monotonic request sequence
   const requestSeq = useRef(0)
   const activeController = useRef<AbortController | null>(null)
 
-  // Group candidates by section
+  // Reset selection/expansion when the source (or course revision snapshot) changes.
+  const scope = `${data.source_id}@${data.source_version}`
+  const lastScope = useRef(scope)
+  if (lastScope.current !== scope) {
+    lastScope.current = scope
+    setSelectedIds(new Set())
+    setCollapsedSections(new Set())
+    setError('')
+  }
+
+  // Group candidates by section path VALUE. The backend sends equal paths as
+  // distinct array objects after JSON parsing, so keying on the array itself
+  // never matches; key on the serialized value instead.
   const groupedCandidates = useMemo(() => {
     const groups = new Map<string, Candidate[]>()
 
     // Initialize with all sections in order
     for (const section of data.sections) {
-      groups.set(section.path, [])
+      groups.set(sectionKey(section.path), [])
     }
 
     // Add candidates to their sections
     for (const candidate of data.candidates) {
-      const sectionPath = candidate.section_path || '__unsorted__'
-      if (!groups.has(sectionPath)) {
-        groups.set(sectionPath, [])
+      const key = sectionKey(candidate.section_path)
+      const bucket = groups.get(key)
+      if (bucket) {
+        bucket.push(candidate)
+      } else {
+        groups.set(key, [candidate])
       }
-      groups.get(sectionPath)!.push(candidate)
     }
 
-    return groups
+    // Keep 未分节 last regardless of arrival order
+    const entries = [...groups.entries()].filter(([k]) => k !== UNSORTED)
+    const unsorted = groups.get(UNSORTED)
+    if (unsorted) entries.push([UNSORTED, unsorted])
+    return entries
+  }, [data.sections, data.candidates])
+
+  // Display label per group key: prefer the backend section label, else derive
+  // from the path, else fall back to the unknown-path group header.
+  const labels = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const section of data.sections) {
+      map.set(sectionKey(section.path), section.label || section.path.join(' / '))
+    }
+    for (const candidate of data.candidates) {
+      const key = sectionKey(candidate.section_path)
+      if (!map.has(key)) {
+        map.set(key, candidate.section_path?.length ? candidate.section_path.join(' / ') : '未分节内容')
+      }
+    }
+    return map
   }, [data.sections, data.candidates])
 
   const selectedCount = selectedIds.size
@@ -88,14 +123,14 @@ export default function CandidateList({ data, onConfirm, onCancel }: Props) {
     setError('')
   }
 
-  // Toggle section expansion
-  const toggleSection = (sectionPath: string) => {
-    setExpandedSections(prev => {
+  // Toggle section expansion (default expanded; track the collapsed minority)
+  const toggleSection = (key: string) => {
+    setCollapsedSections(prev => {
       const next = new Set(prev)
-      if (next.has(sectionPath)) {
-        next.delete(sectionPath)
+      if (next.has(key)) {
+        next.delete(key)
       } else {
-        next.add(sectionPath)
+        next.add(key)
       }
       return next
     })
@@ -202,32 +237,24 @@ export default function CandidateList({ data, onConfirm, onCancel }: Props) {
         </div>
       </div>
 
-      {/* Candidates grouped by section */}
+      {/* Candidates grouped by section path value */}
       <div className="sections-list">
-        {[...groupedCandidates.entries()].map(([sectionPath, candidates]) => {
-          const section = data.sections.find(s => s.path === sectionPath)
-          const isExpanded = expandedSections.has(sectionPath)
-          const hasCandidates = candidates.length > 0
-
-          if (!hasCandidates && sectionPath !== '__unsorted__') return null
+        {groupedCandidates.map(([key, candidates]) => {
+          const isExpanded = !collapsedSections.has(key)
+          const label = key === UNSORTED ? '未分节内容' : labels.get(key) || key
 
           return (
-            <div key={sectionPath} className="section-group">
-              {sectionPath !== '__unsorted__' && section && (
+            <div key={key} className="section-group">
+              {key !== UNSORTED ? (
                 <button
                   className="section-header row"
-                  onClick={() => toggleSection(sectionPath)}
+                  onClick={() => toggleSection(key)}
                   aria-expanded={isExpanded}
                 >
                   {isExpanded ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
-                  <h3>{section.title}</h3>
-                  {section.aliases && section.aliases.length > 0 && (
-                    <span className="muted">（{section.aliases.join('、')}）</span>
-                  )}
+                  <h3>{label}</h3>
                 </button>
-              )}
-
-              {sectionPath === '__unsorted__' && (
+              ) : (
                 <div className="section-header">
                   <h3>未分节内容</h3>
                 </div>

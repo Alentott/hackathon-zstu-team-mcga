@@ -146,7 +146,7 @@ def _v2_textbook(db, cid, question, intent):
         intent = "source"
     from dataclasses import replace
 
-    core = relations.unwrap(question, source=intent == "source")
+    core = relations.unwrap(question)
     query = support.refine(engine.prepare(db, cid, core, intent))
     if core != question:
         query = replace(query, raw=question)
@@ -196,6 +196,12 @@ def _v2_textbook(db, cid, question, intent):
     return quoted(items, "source" if intent == "source" else "textbook")
 
 
+def _located_definition(question):
+    from app.services.retrieval.relations import located_definition
+
+    return located_definition(re.sub(r"\s+", "", question))
+
+
 def decide(db, cid, question, intent, *, engine="legacy"):
     q = re.sub(r"\s+", "", question)
     specific = check_specifics(db, cid, q, intent)
@@ -226,6 +232,12 @@ def decide(db, cid, question, intent, *, engine="legacy"):
             decision.route_reason = "source"
         elif not safe_text(question):
             decision.route_reason = "local_only"
+        elif engine == "v2" and _located_definition(question):
+            # 「X在书里是怎么定义的」asks for the textbook's own wording; the
+            # quoted span is the complete answer. Like the pre-unwrap baseline
+            # (semantic local_only fallback), never schedule remote work for it.
+            decision.route_reason = "local_only"
+            decision.notice = "教材原文已给出完整定义，仅在本地展示。"
     return decision
 
 

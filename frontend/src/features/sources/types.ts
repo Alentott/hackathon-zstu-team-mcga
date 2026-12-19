@@ -1,68 +1,45 @@
 /**
  * T11 Learning Setup - API Types
  *
- * Temporary DTOs for T10/T11 interfaces. These will be replaced by generated types
- * from contracts/openapi.json once T10 integration is complete.
+ * Discovery and batch-confirm shapes are derived from the generated contract
+ * in api/schema.d.ts (contracts/openapi.json) so the view types cannot drift
+ * from the backend again. The backend sends:
+ *   - sections[].path: string[] with a display `label`
+ *   - candidates[].section_path: string[]
+ *   - warnings: string[] (e.g. "EMPTY_INDEX", "AMBIGUOUS_TITLE")
+ *
+ * Question-drafts types stay hand-written: the pinned schema.d.ts predates
+ * the /question-drafts and /question-pairs endpoints, so there is nothing
+ * generated to reuse yet. They mirror backend/app/api/learning.py exactly.
  */
 
-// POST /discover response
-export interface DiscoverResponse {
-  revision: number
-  source_id: string
-  source_version: number
-  sections: Section[]
-  candidates: Candidate[]
-  warnings: string[]
-  total: number
-  truncated?: boolean
-}
+import type { components, paths } from '../../api/schema'
 
-export interface Section {
-  path: string
-  title: string
-  aliases?: string[]
-}
+type Discover200 =
+  paths['/api/v1/courses/{cid}/discover']['post']['responses'][200]['content']['application/json']
+type BatchRequest = components['schemas']['BatchConfirmRequest']
+type BatchResult = components['schemas']['BatchConfirmResult']
 
-export interface Candidate {
-  candidate_id: string
-  title: string
-  aliases?: string[]
-  section_path?: string
-  reason: string
-  evidence: CandidateEvidence[]
-  already_confirmed: boolean
-}
+// POST /discover response (generated contract)
+export type DiscoverResponse = Discover200
+export type Section = components['schemas']['DiscoverySection']
+export type Candidate = components['schemas']['CandidateDetail']
+export type CandidateEvidence = components['schemas']['Evidence']
 
-// Simplified evidence for candidate display
-export interface CandidateEvidence {
-  id: string
-  source_id: string
-  pdf_page: number | null
-  printed_label: string | null
-  quote: string
-}
-
-export interface Warning {
-  label: string
-  evidence_ids: string[]
+/** Stable grouping key for a section path. Equal arrays must map to equal
+ * keys even when they are different objects (JSON responses always are).
+ * An empty path is the dedicated 未分节 group. */
+export const UNSORTED = '__unsorted__'
+export function sectionKey(path: readonly string[] | undefined | null): string {
+  if (!path || path.length === 0) return UNSORTED
+  return JSON.stringify(path)
 }
 
 // POST /concepts/batch request
-export interface BatchConfirmRequest {
-  revision: number
-  source_id: string
-  items: Array<{ candidate_id: string }>
-}
+export type BatchConfirmRequest = BatchRequest
 
 // POST /concepts/batch response
-export interface BatchConfirmResponse {
-  revision: number
-  created_count: number
-  mapping: Array<{
-    candidate_id: string
-    concept_id: string
-  }>
-}
+export type BatchConfirmResponse = BatchResult
 
 // POST /question-drafts request
 export interface QuestionDraftsRequest {

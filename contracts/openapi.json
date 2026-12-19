@@ -3032,7 +3032,7 @@
   },
   "info": {
     "title": "TraceReview",
-    "version": "2.0.0-beta.1"
+    "version": "2.0.0-beta.2"
   },
   "openapi": "3.1.0",
   "paths": {

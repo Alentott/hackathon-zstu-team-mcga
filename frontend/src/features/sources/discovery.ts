@@ -6,7 +6,6 @@
  * stale writes when switching courses or sources.
  */
 
-import type { components } from '../../api/schema'
 import { api, key, post } from '../../api/client'
 import type {
   DiscoverResponse,
@@ -31,13 +30,7 @@ export async function discover(
   signal?: AbortSignal
 ): Promise<DiscoverResponse> {
   const path = `${basePath}/${encodeURIComponent(cid)}/discover`
-  const data = await post<components['schemas']['DiscoverResult']>(path, params, key(), signal)
-  const group = (parts: string[]) => parts.length ? JSON.stringify(parts) : '__unsorted__'
-  return {
-    ...data,
-    sections: data.sections.map(s => ({ path: group(s.path), title: s.label })),
-    candidates: data.candidates.map(c => ({ ...c, section_path: group(c.section_path) })),
-  }
+  return post<DiscoverResponse>(path, params, key(), signal)
 }
 
 /**

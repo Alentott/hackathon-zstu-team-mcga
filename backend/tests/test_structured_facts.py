@@ -123,3 +123,16 @@ def test_no_join_across_sources(db):
     seed_source(db, "c1", [UNIT], source_id="source2")
     out = router.decide(db, "c1", QUESTION, "explain", engine="v2")
     assert out.status == "insufficient"
+
+
+@pytest.mark.parametrize("text,status", [
+    ("路程 10 米耗时 2 秒，路程 30 米耗时 6 秒。", "quoted"),
+    ("路程 30 米耗时 6 秒，路程 10 米耗时 2 秒。", "quoted"),
+    ("路程 30 米耗时 6 秒，路程 30 米耗时 7 秒。", "insufficient"),
+    ("路程 10 米耗时 2 秒，路程 30 米。", "insufficient"),
+    ("路程 10 米耗时 2 秒，路程 130 米耗时 6 秒。", "insufficient"),
+])
+def test_multiple_measurements_in_one_span(setup_course, text, status):
+    result = setup_course(text)("路程 30 米耗时多少")
+    assert result["status"] == status
+    assert result["usage"]["calls"] == 0

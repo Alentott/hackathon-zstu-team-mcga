@@ -5,6 +5,7 @@
  * Covers normal flows, network errors, idempotency, and 409 conflicts.
  */
 
+import { sectionKey } from './types'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import * as client from '../../api/client'
 import {
@@ -39,9 +40,9 @@ describe('discovery API adapter', () => {
       candidates: [{ section_path: ['1', '2'] }, { section_path: ['1,2'] }],
     })
     const data = await discover(cid, { revision: 1, source_id: 's' })
-    expect(data.sections[0].title).toBe('正文')
-    expect(data.candidates[0].section_path).toBe(data.sections[0].path)
-    expect(data.candidates[1].section_path).not.toBe(data.sections[0].path)
+    expect(data.sections[0].label).toBe('正文')
+    expect(sectionKey(data.candidates[0].section_path)).toBe(sectionKey(data.sections[0].path))
+    expect(sectionKey(data.candidates[1].section_path)).not.toBe(sectionKey(data.sections[0].path))
   })
 
   describe('API path prefix', () => {

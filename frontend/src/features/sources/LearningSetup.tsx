@@ -23,6 +23,8 @@ export default function LearningSetup({ sourceId, role, revision, deduplicated, 
   const [discoverData, setDiscoverData] = useState<DiscoverResponse>()
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(!deduplicated)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [moreError, setMoreError] = useState('')
 
   // Monotonic request sequence to prevent stale writes
   const requestSeq = useRef(0)
@@ -48,6 +50,7 @@ export default function LearningSetup({ sourceId, role, revision, deduplicated, 
       .then(data => {
         if (controller.signal.aborted || seq !== requestSeq.current) return
         setDiscoverData(data)
+        setMoreError('')
         setLoading(false)
       })
       .catch(reason => {
@@ -59,6 +62,54 @@ export default function LearningSetup({ sourceId, role, revision, deduplicated, 
 
     return () => controller.abort()
   }, [course.id, revision, sourceId, deduplicated, step])
+
+  // Load the next truncated page (backend caps each response at 100 candidates).
+  const loadedCount = discoverData?.candidates.length ?? 0
+  const remaining = discoverData ? Math.max(discoverData.total - loadedCount, 0) : 0
+  const loadMore = () => {
+    if (!discoverData || loadingMore) return
+
+    const controller = new AbortController()
+    activeController.current = controller
+    const seq = ++requestSeq.current
+
+    setLoadingMore(true)
+    setMoreError('')
+
+    discover(course.id, {
+      revision: discoverData.revision,
+      source_id: discoverData.source_id,
+      offset: loadedCount,
+    }, controller.signal)
+      .then(data => {
+        if (controller.signal.aborted || seq !== requestSeq.current) return
+        setDiscoverData(prev => {
+          if (!prev) return data
+          // Dedupe by candidate_id; keep first occurrence and prior order.
+          const seen = new Set(prev.candidates.map(c => c.candidate_id))
+          const merged = [...prev.candidates]
+          for (const candidate of data.candidates) {
+            if (!seen.has(candidate.candidate_id)) {
+              seen.add(candidate.candidate_id)
+              merged.push(candidate)
+            }
+          }
+          const sections = [...prev.sections]
+          const known = new Set(sections.map(s => JSON.stringify(s.path)))
+          for (const section of data.sections) {
+            if (!known.has(JSON.stringify(section.path))) sections.push(section)
+          }
+          return { ...data, candidates: merged, sections, total: data.total }
+        })
+        setLoadingMore(false)
+      })
+      .catch(reason => {
+        if (controller.signal.aborted || seq !== requestSeq.current) return
+        // Keep the already-loaded page usable; report the failure inline.
+        setMoreError(reason instanceof Error ? reason.message : '无法加载剩余候选，请重试。')
+        setLoadingMore(false)
+      })
+  }
 
   // Handle successful concept confirmation
   const handleConceptsConfirmed = (newRevision: number, mapping: Array<{ candidate_id: string; concept_id: string }>) => {
@@ -78,6 +129,7 @@ export default function LearningSetup({ sourceId, role, revision, deduplicated, 
   // Retry discovery
   const handleRetry = () => {
     setError('')
+    setMoreError('')
     setDiscoverData(undefined)
     setStep('discover')
   }
@@ -154,9 +206,20 @@ export default function LearningSetup({ sourceId, role, revision, deduplicated, 
             </div>
           </div>
 
-          {discoverData.truncated && (
-            <div className="note">
-              结果已截断，请先确认部分知识点后再继续发现剩余内容。
+          {discoverData.truncated && remaining > 0 && (
+            <div className="note row spread">
+              <span>结果已截断：每次最多返回 100 个候选，已加载 {loadedCount} / {discoverData.total}。</span>
+              <button className="btn small" onClick={loadMore} disabled={loadingMore}>
+                {loadingMore ? '加载中…' : `加载剩余 ${remaining} 个候选`}
+              </button>
+            </div>
+          )}
+          {moreError && (
+            <div role="alert" className="error row">
+              {moreError}
+              <button className="btn small" onClick={loadMore} disabled={loadingMore}>
+                <RotateCcw size={15} /> 重试加载
+              </button>
             </div>
           )}
 

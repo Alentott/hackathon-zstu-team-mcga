@@ -134,9 +134,21 @@ def _measurement(query, subject, pieces):
     given = re.escape(subject) + r"(?:为|是|等于|=)?" + re.escape(known)
     target = re.escape(requested) + r"(?:为|是|等于|=|:)?" + rf"({_NUM})({_UNIT})"
     sep = r"(?:时|下)?,?(?:对应的)?"
+    # Split only before another complete field name with a numeric value.
+    # Preserve commas inside thousands and between the two fields of a pair.
+    field = re.escape(subject) + r"(?:为|是|等于|=)?"
+    next_row = re.compile(r",(?=(?:当|在|物体|商品)?" + field + r"[+-]?\d)")
+    complete = re.compile(r"(?:当|在|物体|商品)?" + field + _NUM + _UNIT + sep + target)
     values = set()
     for row in key(raw).rstrip(".").split(";"):
         if _INVALID.search(row):
+            continue
+        rows = next_row.split(row)
+        if len(rows) > 1 and all(complete.fullmatch(part) for part in rows):
+            for part in rows:
+                pair = re.fullmatch(r"(?:当|在|物体|商品)?" + given + sep + target, part)
+                if pair and (not unit or pair[2] == unit):
+                    values.add(pair[1] + pair[2])
             continue
         for left, right in ((given, target), (target, given)):
             pair = re.fullmatch(r"(?:当|在|物体|商品)?" + left + sep + right, row)

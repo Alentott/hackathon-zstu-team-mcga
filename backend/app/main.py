@@ -195,7 +195,7 @@ class Health(BaseModel):
 
 
 def create_app(settings=None, clock=None, gateway=None, *, credential_store=AUTO_STORE, model_transport=None) -> FastAPI:
-    application = FastAPI(title="TraceReview", version="2.0.0-beta.1", lifespan=_lifespan)
+    application = FastAPI(title="TraceReview", version="2.0.0-beta.2", lifespan=_lifespan)
     application.state.settings = settings if settings is not None else Settings()
     application.state.clock = clock or (lambda: datetime.now(timezone.utc))
     application.state.gateway = gateway

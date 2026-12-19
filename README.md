@@ -5,9 +5,9 @@
 | 选择版本 | 下载运行包 | 适合谁 | 源码 |
 | --- | --- | --- | --- |
 | **V1 正式版** | [下载 V1 · 1.0.0](https://github.com/Alentott/hackathon-zstu-team-mcga/releases/download/v1.0.0/TraceReview-v1.0.0-Local.zip) | 首次体验、手动关联教材与练习、错题复测 | [V1 源码](https://github.com/Alentott/hackathon-zstu-team-mcga/tree/v1.0.0) |
-| **V2 Beta** | [下载 V2 · 2.0.0-beta.1](https://github.com/Alentott/hackathon-zstu-team-mcga/releases/download/v2.0.0-beta.1/TraceReview-v2.0.0-beta.1-Local.zip) | 试用跨行引用、印刷页码识别、知识点批量确认与练习草稿 | [V2 源码](https://github.com/Alentott/hackathon-zstu-team-mcga/tree/v2.0.0-beta.1) |
+| **V2 Beta** | [下载 V2 · 2.0.0-beta.2](https://github.com/Alentott/hackathon-zstu-team-mcga/releases/download/v2.0.0-beta.2/TraceReview-v2.0.0-beta.2-Local.zip) | 试用跨行引用、印刷页码识别、知识点批量确认与练习草稿 | [V2 源码](https://github.com/Alentott/hackathon-zstu-team-mcga/tree/v2.0.0-beta.2) |
 
-当前代码为 **v2.0.0-beta.1**。预发布版 · 本地结构化检索、跨行证据、印刷页码识别、候选知识点与练习草稿。请人工复核识别结果，部分自然语言问法仍可能提示证据不足。
+当前代码为 **v2.0.0-beta.2**。预发布版 · 本地结构化检索、跨行证据、印刷页码识别、候选知识点与练习草稿。请人工复核识别结果，部分自然语言问法仍可能提示证据不足。
 
 ## 三步启动
 
@@ -39,7 +39,7 @@ python3.11 start.py
 curl -fsS http://127.0.0.1:8022/api/v1/health
 ```
 
-[接口契约](https://github.com/Alentott/hackathon-zstu-team-mcga/blob/v2.0.0-beta.1/contracts/openapi.json) · [开发指南](https://github.com/Alentott/hackathon-zstu-team-mcga/blob/v2.0.0-beta.1/DEVELOPMENT.md) · [第三方说明](https://github.com/Alentott/hackathon-zstu-team-mcga/blob/v2.0.0-beta.1/THIRD_PARTY_NOTICES.md)
+[接口契约](https://github.com/Alentott/hackathon-zstu-team-mcga/blob/v2.0.0-beta.2/contracts/openapi.json) · [开发指南](https://github.com/Alentott/hackathon-zstu-team-mcga/blob/v2.0.0-beta.2/DEVELOPMENT.md) · [第三方说明](https://github.com/Alentott/hackathon-zstu-team-mcga/blob/v2.0.0-beta.2/THIRD_PARTY_NOTICES.md)
 
 开发者可下载对应源码，安装 Python 3.11 和 Node.js 24。在干净源码目录运行 `python3.11 start.py` 会自动构建缺失的前端。修改前端后请重新构建。开发测试使用以下命令。
 
@@ -50,5 +50,7 @@ python3.11 scripts/manage.py build
 ```
 
 ## 历史版本
+
+[Beta 1](https://github.com/Alentott/hackathon-zstu-team-mcga/releases/tag/v2.0.0-beta.1) · Beta 2 修复了候选知识点的章节分组与跨页选择，并支持在找原文和讲解模式下本地回答「栈在书里是怎么定义的？」。
 
 [全部发行记录与 SHA-256 文件](https://github.com/Alentott/hackathon-zstu-team-mcga/releases) · [v0.00.2](https://github.com/Alentott/hackathon-zstu-team-mcga/releases/tag/v0.00.2) · [v0.00.1](https://github.com/Alentott/hackathon-zstu-team-mcga/releases/tag/v0.00.1)

@@ -190,12 +190,23 @@ def supported(aspect, name, constraints, text):
     return None
 
 
-def unwrap(question, *, source=False):
+def located_definition(core):
+    """Subject of a complete "X 在(课本|教材|书)(上|里|中)是怎么定义的" frame.
+
+    The question word and the final 的 are mandatory, so negations
+    ("并不是…定义的") and incomplete frames ("…怎么定义") never match.
+    Qualifiers (循环/双向…) stay part of the subject.
+    """
+    match = re.fullmatch(
+        r"(?:请问[,，]?|请)?[“「]?([一-龥]{1,32}?)[”」]?"
+        r"在(?:课本|教材|书)(?:上|里|中)(?:是)?(?:怎么|怎样|如何)定义的",
+        core.strip().rstrip("？?。"))
+    return match[1] if match else None
+
+
+def unwrap(question):
     """Normalize the request frame before alias resolution, preserving the subject."""
     core = question.strip().rstrip("？?。").strip()
-    frame = re.fullmatch(r"([一-龥]{1,32})在(?:书|教材|课本)(?:里|中|上)是(?:怎么|如何|怎样)定义的", core)
-    if source and frame:
-        return "什么是" + frame[1]
     core = re.sub(r"^(?:请问[,，]?|请)?(?:在)?(?:课本|教材|书)(?:上|里|中)(?:所说的|提到的|的)?", "", core)
     core = re.sub(r"^(?:请)?(?:用一句话|简要|简单)(?:概括|说明|介绍|解释)(?:一下)?", "", core)
     explanation = re.fullmatch(r"(?:请)?(?:解释|说明)(?:一下)?(?:什么是|什么叫做?)([一-龥]{1,32})", core)
@@ -207,6 +218,10 @@ def unwrap(question, *, source=False):
     concept = re.fullmatch(r"(?:如何|怎样|怎么)理解([一-龥]{1,32}?)(?:这一概念|这个概念)?", core)
     if concept:
         return "什么是" + concept[1]
+    # Located definition frame: "X 在(课本|教材|书)(上|里|中)是怎么定义的".
+    located = located_definition(core)
+    if located:
+        return "什么是" + located
     translation = re.fullmatch(
         r"(?:英语里的|英文中的)?\s*([A-Za-z][A-Za-z ‐‑-]{1,60}?)\s*"
         r"(?:对应哪个中文术语|的中文(?:名称|含义|意思)?是什么|中文怎么说|是什么意思)", core)
