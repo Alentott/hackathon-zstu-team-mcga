@@ -6,11 +6,10 @@ from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse
-from fastapi.routing import APIRoute
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import MutableHeaders
-from starlette.routing import Match
+from fastapi.routing import iter_route_contexts
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.api import ask, concepts, courses, learning, models, sources
@@ -63,11 +62,15 @@ async def _frontend(scope: Scope, receive: Receive, send: Send):
 
 
 def _protected_route(request: Request) -> dict | None:
-    for route in request.app.routes:
-        if isinstance(route, APIRoute) and route.path.startswith(API + "/") and route.path != API + "/health":
-            match, child = route.matches(request.scope)
-            if match == Match.FULL:
-                return child["path_params"]
+    path = request.scope["path"]
+    if not path.startswith(API + "/") or path == API + "/health":
+        return None
+    # Match the effective path including all router prefixes before authorization.
+    for route in iter_route_contexts(request.app.routes):
+        if route.methods and request.method in route.methods:
+            match = route.path_regex.match(path)
+            if match:
+                return match.groupdict()
     return None
 
 
@@ -192,7 +195,7 @@ class Health(BaseModel):
 
 
 def create_app(settings=None, clock=None, gateway=None, *, credential_store=AUTO_STORE, model_transport=None) -> FastAPI:
-    application = FastAPI(title="TraceReview", version="1.0", lifespan=_lifespan)
+    application = FastAPI(title="TraceReview", version="1.0.0", lifespan=_lifespan)
     application.state.settings = settings if settings is not None else Settings()
     application.state.clock = clock or (lambda: datetime.now(timezone.utc))
     application.state.gateway = gateway
