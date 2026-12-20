@@ -81,12 +81,12 @@ def create_source(
     if revision is not None:
         course_revision(db, cid, revision)
     if (file is None) == (text is None):
-        raise ApiError(400, "INVALID_INPUT", "请选择上传 PDF 或粘贴练习，不能同时提交")
+        raise ApiError(400, "INVALID_INPUT", "请选择上传文件或粘贴练习，不能同时提交")
     display = (name or (file.filename if file else "练习") or "资料").replace("\\", "/")
     display = display.split("/")[-1].strip()[:200] or "资料"
     result = ingest(db, cid, settings.data_dir, role, display,
                     _read_limited(file) if file is not None else text, replace_id,
-                    engine=settings.retrieval_engine)
+                    engine=settings.retrieval_engine, filename=file.filename if file else None)
     if result["deduplicated"]:
         response.status_code = 200
     return result

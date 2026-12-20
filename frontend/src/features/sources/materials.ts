@@ -44,8 +44,9 @@ export function message(reason: unknown) {
   const error = reason as { status?: number; code?: string; message?: string }
   if (error?.status === 401) return '会话已过期，请返回首页重新进入。'
   if (error?.status === 403) return '没有操作权限，请确认当前会话与课程归属。'
+  if (error?.code?.startsWith('OFFICE_')) return error.message || '文档转换失败，请先另存为 PDF。'
   if (error?.status === 413) return '资料超过上传限制，请按章节拆分后再试。'
-  if (error?.status === 415) return '不支持这种格式，请使用文本型 PDF。'
+  if (error?.status === 415) return '请上传 PDF、PPT、PPTX、DOC 或 DOCX。'
   if (error?.code === 'SOURCE_UNREADABLE') return '无法提取文字，纯扫描件请先识别为文本型 PDF。'
   if (error?.code === 'SOURCE_CORRUPT' || error?.code === 'PDF_CORRUPT') return '文件已损坏，请重新导出 PDF。'
   if (error?.code === 'STALE_REVISION') return '课程版本已变化，正在重新读取。请核对后再提交。'

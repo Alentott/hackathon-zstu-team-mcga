@@ -11,6 +11,7 @@ from app.errors import ApiError
 from app.repositories.files import store_pdf
 from app.services.page_labels import infer_page_labels
 from app.services.pdf_extract import extract_pdf
+from app.services.office import preview
 from app.services.retrieval.types import RetrievalIndexError
 from app.services.search import normalize_for_search
 
@@ -190,7 +191,7 @@ def _inferred_labels(pages: list[str], warnings: list) -> list[str | None] | Non
 
 def ingest(db: sqlite3.Connection, cid: str, data_dir: Path, role: str, name: str,
            content: bytes | str, replace_id: str | None = None,
-           *, engine: str | None = None) -> dict:
+           *, engine: str | None = None, filename: str | None = None) -> dict:
     is_pdf = isinstance(content, bytes)
     if not is_pdf:
         if role != "exercise":
@@ -221,6 +222,9 @@ def ingest(db: sqlite3.Connection, cid: str, data_dir: Path, role: str, name: st
     else:
         if not replace_id and len(current) >= 10:
             raise ApiError(413, "SOURCE_LIMIT", "每门课程最多保留 10 份当前资料")
+        # Deduplicate the original bytes before conversion, which may change PDF metadata.
+        if is_pdf:
+            content = preview(content, filename or "")
         pages = extract_pdf(content) if is_pdf else [content]
         labels = _inferred_labels(pages, index_warnings) if is_pdf else None
         with store_pdf(data_dir, content) if is_pdf else nullcontext(None) as key:

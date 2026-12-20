@@ -1,4 +1,4 @@
-# TraceReview v2.0.0-beta.2 · 依赖与素材登记（本地运行包）
+# TraceReview v2.0.0-beta.3 · 依赖与素材登记（本地运行包）
 
 下列均为本次引入，未修改上游源码。版本以 `backend/requirements.txt`、`frontend/package-lock.json` 为准。许可凭证是对应发行包的许可文件和上游声明；本清单不是逐项法律审查。对外分发前需附完整许可证、版权声明、间接依赖及二进制资源清单。
 
@@ -22,3 +22,5 @@
 品牌标记、资料拆解图、空态图为本项目自绘 SVG。样课来自用户提供的 v1 合成资料区，未引入外部课件、公开数据集、其他产品源码或截图。实际授权归属与参赛署名待团队确认。
 
 运行时可按用户配置调用 AI Store（`https://aistore.hztele.com.cn/v1`，OpenAI 兼容）。该服务不随应用分发，密钥由操作者本机保存。本次交付未获授权做真实联调，端点、模型权限和计费字段仍待确认。
+
+Office 导入扩展调用用户本机安装的 [LibreOffice](https://www.libreoffice.org/about-us/licenses/) 命令行工具（MPL 2.0 等），不随包分发其二进制或系统字体。

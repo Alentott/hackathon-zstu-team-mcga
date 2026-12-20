@@ -74,18 +74,18 @@ it('only confirms local candidates on explicit acceptance', async () => {
   expect(JSON.parse(api.mock.calls[3][1].body)).toEqual({ title: '栈', aliases: [], revision: 2, links })
 })
 
-it('requires confirmation and sends the revision on PDF replacement', async () => {
+it.each(['pdf','ppt','PPTX','doc','docx'])('requires confirmation and sends the revision on %s replacement', async ext => {
   await mount()
   fireEvent.click(button('替换'))
-  const file = new File(['%PDF-1.7'], '新版.pdf', { type: 'application/pdf' })
-  fireEvent.change(screen.getByLabelText('选择文本型 PDF'), { target: { files: [file] } })
+  const file = new File([ext === 'pdf' ? '%PDF-1.7' : 'Office'], '新版.' + ext)
+  fireEvent.change(screen.getByLabelText('选择 PDF、PowerPoint 或 Word'), { target: { files: [file] } })
   expect((button('确认导入') as HTMLButtonElement).disabled).toBe(true)
   fireEvent.click(screen.getByRole('checkbox', { name: /确认替换/ }))
   api.mockResolvedValueOnce({ source: { ...source, version: 2 }, deduplicated: false, warnings: [], revision: 3 })
   fireEvent.click(button('确认导入'))
   await screen.findByText(/替换完成/)
   const body = api.mock.calls[2][1].body
-  expect(body.get('file').name).toBe('新版.pdf')
+  expect(body.get('file').name).toBe('新版.' + ext)
   expect(body.get('revision')).toBe('2')
   expect(body.get('replace_id')).toBe('s1')
   expect(body.has('text')).toBe(false)

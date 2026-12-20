@@ -155,10 +155,10 @@ function App() {
     </main>
     <footer className="wrap row spread">
       <span className="row"><HardDrive size={16}/>{session?.generation_available?'本地优先 · 在线处理需逐次授权':session?.can_manage_models?'本地模式 · 资料仅保存在本机':'远程生成未启用'}</span>
-      <span className="version">TRACEREVIEW V1.0 <i/></span>
+      <span className="version">TRACEREVIEW V2 BETA 3 <i/></span>
     </footer>
     {panel==='guide'&&<Modal title="使用指南" close={()=>setPanel(undefined)}>
-      <h3>01　选择课程</h3><p>用合成的数据结构样课直接练习，或新建课程，导入有权使用的文字版 PDF。自建课程需要确认知识点关联并添加练习。</p>
+      <h3>01　选择课程</h3><p>用合成的数据结构样课直接练习，或新建课程，导入有权使用的文字版 PDF、PowerPoint 或 Word 文档。自建课程需要确认知识点关联并添加练习。</p>
       <h3>02　先答题，再查证</h3><p>选择 5 分钟或 15 分钟路线，提交答案和把握程度。点击反馈中的引文，回到教材原页。</p>
       <h3>03　换一道题验证</h3><p>首答错误且有变式时，查证后可换题复测。报告区分首答正确、复测通过与仍待练习。这不是正式成绩。</p>
       <button className="btn primary" onClick={()=>setPanel(undefined)}>知道了</button>

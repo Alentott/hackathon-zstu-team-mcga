@@ -42,9 +42,10 @@ export default function UploadQueue({ role, source, close }: Props) {
     setError('')
     if (paste && !text.trim()) return setError('请先粘贴作业文本。')
     if (!paste) {
-      if (!file) return setError('请先选择一份 PDF。')
+      if (!file) return setError('请先选择一份文件。')
       if (!file.size) return setError('文件为空，请重新选择。')
-      if (!/\.pdf$/i.test(file.name)) return setError('仅支持 PDF，请先转换文件格式。')
+      if (file.size > 10 * 1024 ** 2) return setError('文件不能超过 10 MiB，请按章节拆分。')
+      if (!/\.(pdf|pptx?|docx?)$/i.test(file.name)) return setError('支持 PDF、PPT、PPTX、DOC 和 DOCX。')
       setChecking(true)
       try {
         const header = await new Promise<string>((resolve, reject) => {
@@ -54,7 +55,7 @@ export default function UploadQueue({ role, source, close }: Props) {
           input.onerror = input.onabort = () => reject(input.error)
           input.readAsText(file.slice(0, 1024))
         })
-        if (!header.includes('%PDF-')) return setError('PDF 文件头损坏或格式不正确，请重新导出。')
+        if (/\.pdf$/i.test(file.name) && !header.startsWith('%PDF-')) return setError('PDF 文件头损坏或格式不正确，请重新导出。')
       } catch {
         return setError('无法读取所选文件，请检查本机文件权限。')
       } finally {
@@ -76,7 +77,7 @@ export default function UploadQueue({ role, source, close }: Props) {
         setLearningSetupTrigger({
           sourceId: item.id,
           role,
-          revision: map.revision,
+          revision: result.revision,
           deduplicated: true,
         })
       }
@@ -89,7 +90,7 @@ export default function UploadQueue({ role, source, close }: Props) {
         setLearningSetupTrigger({
           sourceId: item.id,
           role,
-          revision: map.revision,
+          revision: result.revision,
           deduplicated: false,
         })
       }
@@ -105,7 +106,7 @@ export default function UploadQueue({ role, source, close }: Props) {
           <button type="button" key={String(value)} className={`btn small${paste === value ? ' dark' : ''}`}
             aria-pressed={paste === value} disabled={busy}
             onClick={() => { setPaste(value); setError(''); setConfirmed(false) }}>
-            {value ? '粘贴文本' : '上传 PDF'}
+            {value ? '粘贴文本' : '上传文件'}
           </button>
         ))}
       </div>
@@ -119,11 +120,14 @@ export default function UploadQueue({ role, source, close }: Props) {
         </div>
       </div>
       <div hidden={paste}>
-        <label>选择文本型 PDF
-          <input type="file" accept="application/pdf,.pdf" disabled={busy} onChange={event => {
+        <label>选择 PDF、PowerPoint 或 Word
+          <input type="file" accept="application/pdf,.pdf,.ppt,.pptx,.doc,.docx" disabled={busy} onChange={event => {
             setFile(event.target.files?.[0]); setError(''); setConfirmed(false)
           }} />
         </label>
+        {file && /\.(pptx?|docx?)$/i.test(file.name) && (
+          <p className="muted">仅导入可信文档。Office 文件用本机 LibreOffice 转为 PDF，保留预览和提取的文字。页码按转换结果显示，排版可能变化。</p>
+        )}
         {file && <span className="src-meta">{file.name} · {Math.ceil(file.size / 1024).toLocaleString()} KB</span>}
       </div>
       {source && (

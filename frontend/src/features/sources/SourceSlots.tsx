@@ -43,11 +43,11 @@ export default function SourceSlots() {
                 <span className="src-count">{code} / {String(items.length).padStart(2, '0')}</span>
               </div>
               <div className="src-files">
-                {items.length === 0 && <p className="muted">待选择 · {role === 'exercise' ? 'PDF 或粘贴文本' : '文本型 PDF'}</p>}
+                {items.length === 0 && <p className="muted">待选择 · {role === 'exercise' ? 'PDF / PPT / Word 或粘贴文本' : 'PDF / PPT / Word'}</p>}
                 {items.map(source => (
                   <div className="src-file" key={source.id}>
                     <strong>{source.name}</strong>
-                    <div className="src-meta">v{source.version} · {source.kind === 'pdf' ? `${source.page_count} 页` : '粘贴文本'}</div>
+                    <div className="src-meta">v{source.version} · {source.kind === 'pdf' ? `${source.page_count} 页${/\.(pptx?|docx?)$/i.test(source.name) ? " · PDF 预览" : ""}` : '粘贴文本'}</div>
                     {!!source.empty_ordinals.length && (
                       <p className="src-warning">第 {source.empty_ordinals.join('、')} 页未提取到文字，查证时请核对原页。</p>
                     )}
@@ -83,7 +83,7 @@ export default function SourceSlots() {
       {action?.kind === 'upload' && <UploadQueue role={action.role} source={action.source} close={close} />}
       {action?.kind === 'label' && <LabelEditor source={action.source} close={close} />}
       <div className="src-footnote muted">
-        每次上传一份可复制文字的 PDF，过大请按章拆分。仅上传有权使用的资料，课程内容不代表学校官方。
+        支持 PDF、PPT / PPTX、DOC / DOCX。Office 需本机 LibreOffice。每份限 10 MiB，转换后最多 100 页。仅上传有权使用的资料，课程内容不代表学校官方。
       </div>
     </div>
   )
