@@ -5,7 +5,7 @@
 | 选择版本 | 下载运行包 | 适合谁 | 源码 |
 | --- | --- | --- | --- |
 | **V1 正式版** | [下载 V1 · 1.0.0](https://github.com/Alentott/hackathon-zstu-team-mcga/releases/download/v1.0.0/TraceReview-v1.0.0-Local.zip) | 首次体验、手动关联教材与练习、错题复测 | [V1 源码](https://github.com/Alentott/hackathon-zstu-team-mcga/tree/v1.0.0) |
-| **V2 Beta** | [下载 V2 · 2.0.0-beta.2](https://github.com/Alentott/hackathon-zstu-team-mcga/releases/download/v2.0.0-beta.2/TraceReview-v2.0.0-beta.2-Local.zip) | 试用跨行引用、印刷页码识别、知识点批量确认与练习草稿 | [V2 源码](https://github.com/Alentott/hackathon-zstu-team-mcga/tree/v2.0.0-beta.2) |
+| **V2 Beta** | [下载 V2 · 2.0.0-beta.3](https://github.com/Alentott/hackathon-zstu-team-mcga/releases/download/v2.0.0-beta.3/TraceReview-v2.0.0-beta.3-Local.zip) | 导入 PDF、Word 和 PowerPoint，批量确认知识点。Office 需 LibreOffice | [V2 源码](https://github.com/Alentott/hackathon-zstu-team-mcga/tree/v2.0.0-beta.3) |
 
 当前代码为 **v1.0.0**。正式版 · 本地查证、手动关联知识点、错题换题复测。
 
@@ -51,6 +51,8 @@ python3.11 scripts/manage.py build
 
 ## 历史版本
 
-[Beta 1](https://github.com/Alentott/hackathon-zstu-team-mcga/releases/tag/v2.0.0-beta.1) · [Beta 2 更新记录](https://github.com/Alentott/hackathon-zstu-team-mcga/releases/tag/v2.0.0-beta.2)
+[Beta 2 运行包](https://github.com/Alentott/hackathon-zstu-team-mcga/releases/tag/v2.0.0-beta.2)
+
+[Beta 1](https://github.com/Alentott/hackathon-zstu-team-mcga/releases/tag/v2.0.0-beta.1) · [Beta 3 更新记录](https://github.com/Alentott/hackathon-zstu-team-mcga/releases/tag/v2.0.0-beta.3)
 
 [全部发行记录与 SHA-256 文件](https://github.com/Alentott/hackathon-zstu-team-mcga/releases) · [v0.00.2](https://github.com/Alentott/hackathon-zstu-team-mcga/releases/tag/v0.00.2) · [v0.00.1](https://github.com/Alentott/hackathon-zstu-team-mcga/releases/tag/v0.00.1)
