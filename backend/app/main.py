@@ -12,7 +12,7 @@ from starlette.datastructures import MutableHeaders
 from fastapi.routing import iter_route_contexts
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.api import ask, concepts, courses, learning, models, sources
+from app.api import ask, concepts, courses, chat, learning, mindmaps, models, sources
 from app.db import connect, init_db
 from app.errors import ApiError, error_response, install_handlers
 from app.repositories.courses import cleanup
@@ -33,6 +33,15 @@ def _initialize(app: FastAPI) -> None:
     app.state.models.load()
     with closing(connect(settings)) as db:
         cleanup(db, settings.data_dir, utc_text(app.state.clock()))
+        from app.services.mindmaps.jobs import interrupt_open_jobs
+        interrupt_open_jobs(db)
+        db.commit()
+    from app.services.mindmaps.worker import MapWorker
+    worker = getattr(app.state, "mindmap_worker", None)
+    if worker is None:
+        worker = MapWorker(app)
+        app.state.mindmap_worker = worker
+        worker.start()
     app.state.initialized = True
 
 
@@ -42,6 +51,9 @@ async def _lifespan(app: FastAPI):
     try:
         yield
     finally:
+        worker = getattr(app.state, "mindmap_worker", None)
+        if worker:
+            worker.close()
         app.state.models.close()
 
 
@@ -195,7 +207,7 @@ class Health(BaseModel):
 
 
 def create_app(settings=None, clock=None, gateway=None, *, credential_store=AUTO_STORE, model_transport=None) -> FastAPI:
-    application = FastAPI(title="TraceReview", version="2.0.0-beta.3", lifespan=_lifespan)
+    application = FastAPI(title="TraceReview", version="0.00.3", lifespan=_lifespan)
     application.state.settings = settings if settings is not None else Settings()
     application.state.clock = clock or (lambda: datetime.now(timezone.utc))
     application.state.gateway = gateway
@@ -213,8 +225,10 @@ def create_app(settings=None, clock=None, gateway=None, *, credential_store=AUTO
     def health() -> Health:
         return Health(status="ok", build=application.version)
 
-    for module in (courses, sources, concepts, learning, ask):
+    for module in (courses, sources, concepts, learning, ask, chat):
         application.include_router(module.router, prefix=API)
+    application.include_router(mindmaps.router, prefix=API)
+    application.include_router(mindmaps.course_router, prefix=API)
     if application.state.models.local:
         application.include_router(models.router, prefix=API)
     return application

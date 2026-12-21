@@ -1,0 +1,125 @@
+// @vitest-environment jsdom
+import {afterEach,expect,it,vi} from 'vitest'
+import {act,cleanup,fireEvent,render,screen} from '@testing-library/react'
+import CourseChat from './CourseChat'
+import {post} from '../../api/client'
+
+vi.mock('../../api/client',async original=>({...await original<typeof import('../../api/client')>(),post:vi.fn()}))
+const props={cid:'room',revision:1,title:'物理',available:true,settings:vi.fn(),refresh:vi.fn()}
+const local={notice:'确认后发送',evidence:[],usage:{calls:0},preview:{provider:'test',token:'x',idempotency_key:'k'}}
+afterEach(()=>{cleanup();vi.restoreAllMocks();vi.clearAllMocks()})
+function setup(){
+  HTMLDialogElement.prototype.showModal=function(){this.open=true}
+  HTMLDialogElement.prototype.close=function(){this.open=false}
+  render(<CourseChat {...props}/>)
+  fireEvent.click(screen.getByText('AI 对话'))
+}
+async function preview(){
+  vi.mocked(post).mockResolvedValueOnce(local)
+  fireEvent.change(screen.getByLabelText('输入课程问题'),{target:{value:'速度'}})
+  fireEvent.click(screen.getByLabelText('预览本次提问'))
+  return screen.findByText('同意本次发送')
+}
+it('requires a new approval for follow-up with context',async()=>{
+  setup()
+  const button=await preview()
+  expect(vi.mocked(post).mock.calls[0][1]).toMatchObject({allow_remote:false,context:''})
+  vi.mocked(post).mockResolvedValueOnce({...local,answer:'上一条回答',preview:null})
+  fireEvent.click(button)
+  await screen.findByText('上一条回答')
+  expect(vi.mocked(post).mock.calls[1][1]).toMatchObject({allow_remote:true,consent_token:'x'})
+  await preview()
+  expect(vi.mocked(post).mock.calls[2][1]).toMatchObject({allow_remote:false,context:'速度\n上一条回答'})
+})
+it('drops approval when changing material scope and clears history on demand',async()=>{
+  setup()
+  await preview()
+  fireEvent.change(screen.getByLabelText('资料范围'),{target:{value:'slides'}})
+  expect(screen.queryByText('同意本次发送')).toBeNull()
+  expect(post).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByText('新对话'))
+  expect(screen.queryByText('速度')).toBeNull()
+})
+it('surfaces failed authentication, keeps the question and drops prior approval',async()=>{
+  setup()
+  const button=await preview()
+  vi.mocked(post).mockResolvedValueOnce({...local,model:'flash',preview:null,usage:{calls:1},notice:'认证失败，请检查模型服务密钥。'})
+  fireEvent.click(button)
+  expect((await screen.findByRole('alert')).textContent).toContain('认证失败')
+  expect(screen.queryByText(/已调用/)).toBeNull()
+  expect(screen.queryByText('同意本次发送')).toBeNull()
+  expect(screen.getByDisplayValue('速度')).toBeTruthy()
+  fireEvent.click(screen.getByText('检查模型服务 →'))
+  expect(props.settings).toHaveBeenCalledOnce()
+  expect(post).toHaveBeenCalledTimes(2)
+})
+it.each(['manual','timeout'])('ends %s waiting without resending',async mode=>{
+  setup()
+  const button=await preview()
+  vi.mocked(post).mockReturnValueOnce(new Promise(()=>{}))
+  vi.useFakeTimers()
+  try {
+    fireEvent.click(button)
+    act(()=>vi.advanceTimersByTime(3000))
+    expect(screen.getByRole('status').textContent).toContain('3 秒')
+    if(mode==='manual') fireEvent.click(screen.getByText('停止等待'))
+    else act(()=>vi.advanceTimersByTime(127000))
+    expect(vi.mocked(post).mock.calls[1][3]?.aborted).toBe(true)
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByDisplayValue('速度')).toBeTruthy()
+    expect(screen.queryByText('同意本次发送')).toBeNull()
+    expect(post).toHaveBeenCalledTimes(2)
+  } finally {vi.useRealTimers()}
+})
+it('marks insufficient evidence as completed and offers a local edit',async()=>{
+  setup()
+  const button=await preview()
+  vi.mocked(post).mockResolvedValueOnce({...local,preview:null,usage:{calls:1},notice:'所选原文不足以回答。'})
+  fireEvent.click(button)
+  await screen.findByText(/已结束 · 资料依据不足/)
+  expect(screen.queryByRole('status')).toBeNull()
+  fireEvent.click(screen.getByText('补充问题 →'))
+  expect(screen.getByDisplayValue('速度')).toBeTruthy()
+  expect(post).toHaveBeenCalledTimes(2)
+})
+it('explains truncation and retains the draft without another request',async()=>{
+  setup()
+  const button=await preview()
+  vi.mocked(post).mockResolvedValueOnce({...local,preview:null,usage:{calls:1},notice:'回答达到输出长度上限。'})
+  fireEvent.click(button)
+  await screen.findByText(/已结束 · 回答被截断/)
+  expect(screen.queryByText('检查模型服务 →')).toBeNull()
+  expect(screen.getByDisplayValue('速度')).toBeTruthy()
+  expect(post).toHaveBeenCalledTimes(2)
+})
+it('switches modes locally, restores the pending question and requires new consent',async()=>{
+  setup()
+  await preview()
+  expect(vi.mocked(post).mock.calls[0][1]).toMatchObject({mode:'strict'})
+  fireEvent.click(screen.getByRole('button',{name:'智能辅导'}))
+  expect(screen.queryByText('同意本次发送')).toBeNull()
+  expect(screen.getByDisplayValue('速度')).toBeTruthy()
+  expect(post).toHaveBeenCalledTimes(1)
+  const button=await preview()
+  expect(vi.mocked(post).mock.calls[1][1]).toMatchObject({mode:'tutor',allow_remote:false})
+  vi.mocked(post).mockResolvedValueOnce({...local,preview:null,answer:'来自讲义',supplement:'举例说明',usage:{calls:1}})
+  fireEvent.click(button)
+  await screen.findByText('举例说明')
+  expect(screen.getByText('依据资料')).toBeTruthy()
+  expect(screen.getByText('AI 补充 · 通用知识')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button',{name:'严谨模式'}))
+  await preview()
+  expect(vi.mocked(post).mock.calls[3][1]).toMatchObject({context:'',mode:'strict'})
+})
+it('treats supplement-only replies as successful without fabricated references',async()=>{
+  setup()
+  fireEvent.click(screen.getByRole('button',{name:'智能辅导'}))
+  const button=await preview()
+  vi.mocked(post).mockResolvedValueOnce({...local,preview:null,answer:'',supplement:'通用推导',usage:{calls:1}})
+  fireEvent.click(button)
+  await screen.findByText('通用推导')
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.queryByText('依据资料')).toBeNull()
+  await preview()
+  expect(vi.mocked(post).mock.calls[2][1]).toMatchObject({mode:'tutor',context:'速度\n通用推导'})
+})

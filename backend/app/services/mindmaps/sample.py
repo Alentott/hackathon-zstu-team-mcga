@@ -1,0 +1,62 @@
+"""Synthetic kinematics sample. Isolated from course data and labeled as original."""
+
+TEXT = "📐 位移表示位置的变化。\n平均速度等于位移除以所用时间。"
+
+
+def sample_payload() -> dict:
+    return {
+        "origin": "synthetic_fixture",
+        "label": "自编示例",
+        "pages": [{
+            "source_id": "source-textbook", "role": "textbook", "version": 1, "ordinal": 1,
+            "pdf_page": 1, "printed_label": None, "text": TEXT, "name": "自编教材",
+        }],
+        "snapshot": {
+            "schema_version": 1,
+            "mode": "strict",
+            "revision": 1,
+            "root_id": "root",
+            "nodes": [
+                {"id": "root", "parent_id": None, "kind": "group", "title": "运动学入门",
+                 "summary": "", "status": "structural", "refs": []},
+                {"id": "g1", "parent_id": "root", "kind": "group", "title": "基本概念",
+                 "summary": "", "status": "structural", "refs": []},
+                {"id": "n1", "parent_id": "g1", "kind": "concept", "title": "位移",
+                 "summary": "📐 位移表示位置的变化。", "status": "verified",
+                 "refs": [{"source_id": "source-textbook", "version": 1, "ordinal": 1,
+                           "span_id": "textbook0", "start": 0, "end": 12,
+                           "quote": "📐 位移表示位置的变化。"}]},
+                {"id": "n2", "parent_id": "g1", "kind": "concept", "title": "平均速度",
+                 "summary": "平均速度等于位移除以所用时间。", "status": "verified",
+                 "refs": [{"source_id": "source-textbook", "version": 1, "ordinal": 1,
+                           "span_id": "textbook1", "start": 13, "end": 28,
+                           "quote": "平均速度等于位移除以所用时间。"}]},
+                {"id": "g2", "parent_id": "root", "kind": "group", "title": "课堂重点",
+                 "summary": "", "status": "structural", "refs": []},
+                {"id": "n3", "parent_id": "g2", "kind": "condition", "title": "方向",
+                 "summary": "示例说明：位移具有方向。", "status": "pending",
+                 "refs": [{"source_id": "source-textbook", "version": 1, "ordinal": 1,
+                           "span_id": "textbook0", "start": 0, "end": 12,
+                           "quote": "📐 位移表示位置的变化。"}]},
+                {"id": "n4", "parent_id": "g2", "kind": "condition", "title": "易错点",
+                 "summary": "路程不一定等于位移的大小。", "status": "pending",
+                 "refs": [{"source_id": "source-textbook", "version": 1, "ordinal": 1,
+                           "span_id": "textbook1", "start": 13, "end": 28,
+                           "quote": "平均速度等于位移除以所用时间。"}]},
+                {"id": "g3", "parent_id": "root", "kind": "group", "title": "题目条件",
+                 "summary": "", "status": "structural", "refs": []},
+                {"id": "n5", "parent_id": "g3", "kind": "exercise", "title": "已知",
+                 "summary": "平均速度等于位移除以所用时间。", "status": "verified",
+                 "refs": [{"source_id": "source-textbook", "version": 1, "ordinal": 1,
+                           "span_id": "textbook1", "start": 13, "end": 28,
+                           "quote": "平均速度等于位移除以所用时间。"}]},
+                {"id": "n6", "parent_id": "g3", "kind": "exercise", "title": "所求",
+                 "summary": "位移表示位置的变化。", "status": "pending",
+                 "refs": [{"source_id": "source-textbook", "version": 1, "ordinal": 1,
+                           "span_id": "textbook0", "start": 2, "end": 12,
+                           "quote": "位移表示位置的变化。"}]},
+            ],
+            "links": [],
+            "coverage": {"selected": 1, "processed": 1, "filtered": 0, "pending": 0},
+        },
+    }

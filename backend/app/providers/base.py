@@ -29,13 +29,15 @@ class RateLimited(Exception):
 @dataclass(frozen=True)
 class ModelTask:
     request_id: str
-    stage: Literal["align", "rewrite", "explain", "complex", "review", "test"]
+    stage: Literal["chat", "align", "rewrite", "explain", "complex", "review", "test",
+                   "map_outline", "map_read", "map_merge", "map_check", "map_fix"]
     model_id: str
     system_template_version: str
     payload: dict
     max_output_tokens: int
     timeout_ms: int
     disable_thinking: bool = False
+    approved_messages_digest: str | None = None
 
 
 @dataclass(frozen=True)

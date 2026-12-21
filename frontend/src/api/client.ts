@@ -57,3 +57,18 @@ export async function connect(signal?: AbortSignal) {
 export function post<T>(path: string, body: object, id: string = key(), signal?: AbortSignal) {
   return api<T>(path, {method:'POST', headers:{'Idempotency-Key':id}, body:JSON.stringify(body), signal})
 }
+
+export async function download(path: string, signal?: AbortSignal) {
+  const response = await fetch('/api/v1' + path, {signal, cache:'no-store'})
+  if (!response.ok) {
+    const { error } = await response.json().catch(() => ({}))
+    throw new ApiError(response.status, error?.code, error?.message || '下载失败')
+  }
+  const disp = response.headers.get('content-disposition') || ''
+  const star = disp.match(/filename\*=UTF-8''([^;]+)/)
+  const plain = disp.match(/filename="([^"]+)"/)
+  return {
+    blob: await response.blob(),
+    filename: decodeURIComponent(star?.[1] || plain?.[1] || 'mindmap'),
+  }
+}

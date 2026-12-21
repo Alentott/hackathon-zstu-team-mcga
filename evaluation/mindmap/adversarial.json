@@ -1,0 +1,8 @@
+{
+  "cases": [
+    {"id": "empty", "gold": {"pages": ["位移表示位置的变化。"], "facts": [{"id": "p1", "quote": "位移表示位置的变化。"}]}, "predicted": {"nodes": []}},
+    {"id": "wrong-page-quote", "gold": {"pages": ["平均速度等于位移除以所用时间。"], "facts": [{"id": "p2", "quote": "平均速度等于位移除以所用时间。"}]}, "predicted": {"nodes": [{"id": "n1", "kind": "concept", "summary": "速度很快", "refs": [{"quote": "速度很快"}]}]}},
+    {"id": "negation", "gold": {"pages": ["加速度不是速度。"], "facts": [{"id": "p3", "quote": "加速度不是速度。"}]}, "predicted": {"nodes": [{"id": "n1", "kind": "concept", "summary": "加速度不是速度。", "refs": [{"quote": "加速度不是速度。"}]}]}},
+    {"id": "unicode", "gold": {"pages": ["📐 位移表示位置的变化。"], "facts": [{"id": "p4", "quote": "位移表示位置的变化。"}]}, "predicted": {"nodes": [{"id": "n1", "kind": "concept", "summary": "位移表示位置的变化。", "refs": [{"quote": "位移表示位置的变化。"}]}]}}
+  ]
+}

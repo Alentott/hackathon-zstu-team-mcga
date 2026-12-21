@@ -14,9 +14,9 @@ import webbrowser
 
 ROOT = Path(__file__).resolve().parent
 VERSION = (ROOT / "VERSION").read_text().strip()
-V2 = VERSION.startswith("2.")
-SERIES = "v2-beta" if V2 else "v1"
-DEFAULT_PORT = 8022 if V2 else 8021
+V2 = True
+SERIES = "v003"
+DEFAULT_PORT = 8034
 
 
 def run():

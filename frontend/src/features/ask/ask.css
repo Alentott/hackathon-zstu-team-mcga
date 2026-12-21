@@ -1,0 +1,59 @@
+dialog.ask-console {
+  inset:0;margin:auto;width:min(620px,calc(100vw - 32px));height:fit-content;
+  max-height:calc(100dvh - 48px);border:1.5px solid var(--ink);border-radius:6px;
+  box-shadow:5px 5px 0 var(--ink),0 16px 60px #111b2733;
+}
+.ask-head {
+  display:flex;align-items:center;justify-content:space-between;position:relative;
+  padding:0 54px 0 26px;border-bottom:1px solid var(--line);
+  background-color:#f6f5eb;
+  background-image:linear-gradient(90deg,#f8f7ef 2%,#f8f7efc4 32%,transparent 80%),
+    linear-gradient(#24394713 1px,transparent 1px),linear-gradient(90deg,#24394713 1px,transparent 1px);
+  background-size:auto,18px 18px,18px 18px;
+}
+.ask-head::after {content:"";position:absolute;bottom:0;left:26px;right:20px;height:5px;background:repeating-linear-gradient(90deg,#19232e50 0 1px,transparent 1px 12px)}
+.ask-head h2 {margin:5px 0 0;font-size:30px;font-weight:800;letter-spacing:.015em}
+.ask-code {display:flex;align-items:center;gap:10px;font:600 12px var(--mono);letter-spacing:.06em}
+.ask-code .slashes {height:12px}
+.ask-head .icon {position:absolute;right:10px;top:10px}
+.ask-drawing {width:224px;margin:6px 0}
+.ask-body {padding:22px 26px 24px;gap:16px}
+.ask-console .ask-intents {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.ask-console .ask-intents .btn {min-height:44px;font-size:14px;padding:6px 4px;gap:7px;border-color:#93968e}
+.ask-console .ask-intents .btn[aria-pressed=true] {background:var(--yellow);border-color:var(--ink);box-shadow:inset 0 -3px var(--ink)}
+.ask-console .ask-intents .btn:focus-visible {outline:2px solid #1b638f;outline-offset:2px}
+.ask-input {position:relative}
+.ask-input textarea {display:block;width:100%;min-height:110px;height:110px;padding:13px 14px 29px;line-height:1.55;font-size:16px}
+.ask-input span {position:absolute;bottom:8px;right:18px;color:var(--muted);font:12px var(--mono);pointer-events:none}
+.ask-actions,.ask-actions p {display:flex;align-items:center;gap:8px}
+.ask-actions {justify-content:space-between;gap:14px}
+.ask-actions p {font-size:13px;color:var(--muted);line-height:1.5}
+.ask-actions svg {flex:none}
+.ask-actions .btn {min-width:155px;min-height:44px;flex:none;box-shadow:2px 2px var(--ink)}
+.ask-actions .btn:disabled {opacity:1;background:#ffe685;color:#5f5636;border-color:#938457;box-shadow:none}
+.ask-actions .btn:active:not(:disabled) {box-shadow:none}
+@media(max-width:560px) {
+  dialog.ask-console {width:calc(100vw - 24px);max-height:calc(100dvh - 32px);box-shadow:3px 3px 0 var(--ink)}
+  .ask-head {padding:0 32px 0 16px;min-height:90px}
+  .ask-head h2 {font-size:24px}
+  .ask-head .icon {right:2px;top:2px}
+  .ask-head::after {left:15px}
+  .ask-code {font-size:10px;gap:6px;letter-spacing:0}
+  .ask-drawing {width:46%;margin:8px 0}
+  .ask-body {padding:16px;gap:13px}
+  .ask-console .ask-intents {gap:6px}
+  .ask-console .ask-intents .btn {flex-direction:column;gap:4px;font-size:13px;padding:9px 0}
+  .ask-actions {flex-direction:column;align-items:stretch;gap:12px}
+  .ask-actions p {font-size:12px}
+}
+@media(max-height:560px) {
+  .ask-head {min-height:56px;padding-block:8px}
+  .ask-code,.ask-drawing {display:none}
+  .ask-head h2 {font-size:21px;margin:0}
+  .ask-body {padding-block:12px;gap:10px}
+  .ask-input textarea {min-height:78px;height:78px}
+}
+.ask-shell.has-results .ask-head {position:sticky;top:0;z-index:2;min-height:58px;padding-block:8px}
+.ask-shell.has-results .ask-drawing,.ask-shell.has-results .ask-code {display:none}
+.ask-shell.has-results h2 {font-size:21px;margin:0}
+.ask-shell.has-results .ask-input textarea {height:80px;min-height:80px}

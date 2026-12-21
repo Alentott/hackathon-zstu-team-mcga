@@ -2,10 +2,10 @@ import {useEffect, useState} from 'react'
 import {api, type Usage as UsageData} from '../../api/client'
 
 const stages: Record<string,string> = {
-  align:'资料对齐', rewrite:'检索改写', explain:'短讲', complex:'复杂讲解', review:'独立复核',
+  chat:'课程对话', align:'资料对齐', rewrite:'检索改写', explain:'短讲', complex:'复杂讲解', review:'独立复核',
 }
 const reasons: Record<string,string> = {
-  comparison:'比较或多前提问题', short_explanation:'单项讲解', alignment:'匹配教材与课件',
+  course_chat:'课程问答', comparison:'比较或多前提问题', short_explanation:'单项讲解', alignment:'匹配教材与课件',
 }
 const failures: Record<string,string> = {
   timeout:'请求超时', rate_limited:'请求过于频繁', unavailable:'服务不可用',

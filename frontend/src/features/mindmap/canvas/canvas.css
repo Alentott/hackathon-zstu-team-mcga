@@ -1,0 +1,23 @@
+.mm-canvas-wrap { position: relative; min-height: clamp(440px, 62dvh, 780px); background:
+  linear-gradient(#e7e4d8 1px, transparent 1px) 0 0 / 24px 24px,
+  linear-gradient(90deg, #e7e4d8 1px, transparent 1px) 0 0 / 24px 24px,
+  #fffef9; border: 1px solid var(--ink); overflow: hidden; }
+.mm-canvas { width: 100%; height: clamp(440px, 62dvh, 780px); }
+.mm-canvas-tools { position: absolute; left: 16px; bottom: 16px; z-index: 2; display: flex; gap: 8px; align-items: center;
+  background: var(--panel); border: 1px solid var(--ink); padding: 6px 8px; }
+.mm-decor { pointer-events: none; position: absolute; inset: 8px; }
+.mm-decor i { position: absolute; width: 14px; height: 14px; border: 1.5px solid var(--ink); }
+.mm-decor .tl { top: 0; left: 0; border-right: 0; border-bottom: 0; }
+.mm-decor .tr { top: 0; right: 0; border-left: 0; border-bottom: 0; }
+.mm-decor .bl { bottom: 0; left: 0; border-right: 0; border-top: 0; }
+.mm-decor .br { bottom: 0; right: 0; border-left: 0; border-top: 0; }
+.mm-canvas .map-container { background: transparent !important; }
+.mm-canvas .me-root > .me-tpc {
+  background: var(--yellow) !important; color: var(--ink) !important; border: 2px solid var(--ink) !important;
+  box-shadow: 2px 2px 0 var(--ink); font-weight: 700;
+}
+.mm-canvas .me-main > .me-wrapper > .me-parent > .me-tpc {
+  background: var(--ink) !important; color: #fff !important;
+}
+.mm-canvas .me-tpc { font-size: 15px; }
+.mm-canvas .selected { outline: 3px solid var(--yellow); }

@@ -12,6 +12,7 @@
 main.wrap {margin-block:36px 0;flex:1}
 main.wrap>.note {margin-bottom:24px}
 .course-head {display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:24px}
+.course-head .course-back {flex:0 0 44px;width:44px;height:44px;padding:0;border-radius:8px;box-shadow:1px 1px 0 var(--ink)}
 .course-head nav {gap:8px}
 footer.wrap {border-top:1px solid var(--line);padding:20px 0 24px;color:var(--muted);font-size:13px}
 footer.wrap .row {gap:8px}

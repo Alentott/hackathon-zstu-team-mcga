@@ -1,11 +1,20 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { RotateCcw, Search, X } from 'lucide-react'
+import { RotateCcw, Search, X, BookOpen, MessagesSquare, Columns2, Scan, LockKeyhole } from 'lucide-react'
 import RemoteConsent, {type Preview} from '../../components/RemoteConsent'
 import { ApiError, post, type Answer } from '../../api/client'
 import { AnswerEvidence } from '../evidence/EvidenceCard'
 import '../evidence/evidence.css'
+import EvidenceDrawing from './EvidenceDrawing'
+import './ask.css'
 
 const intents = {source:'找原文',explain:'解释',compare:'对比',scope:'课程范围'}
+const tools = {source:BookOpen,explain:MessagesSquare,compare:Columns2,scope:Scan}
+const hints = {
+  source:'输入关键词或问题，最多 500 字',
+  explain:'输入想要理解的概念，例如：什么是栈？',
+  compare:'输入两个概念，例如：栈和队列有什么区别？',
+  scope:'输入想核对的范围，例如：哪些内容要求掌握？'
+}
 const labels = {quoted:'原文摘录',derived:'条件推导',conflict:'资料冲突',insufficient:'证据不足',unavailable:'讲解暂不可用'}
 const localOnlyReasons = new Set(['local_only', 'source', 'generation_disabled', 'textbook'])
 // route_reason values the backend already uses to report a failed online
@@ -148,7 +157,7 @@ export default function Ask({path,revision,close,view}:{path:string,revision:num
     }
   }
 
-  return <dialog ref={dialog} className="tr-drawer ask-drawer" aria-label="查找证据"
+  return <dialog ref={dialog} className="ask-drawer ask-console" aria-label="查找证据"
     onCancel={event => { event.preventDefault(); close() }}
     onKeyDown={event => {
       if (event.key === 'Escape') {
@@ -158,16 +167,33 @@ export default function Ask({path,revision,close,view}:{path:string,revision:num
       }
     }}
     onClick={event => { if (event.target === event.currentTarget) close() }}>
-    <div className="modal-content stack">
-      <div className="row spread"><h2>查找证据</h2><button className="icon" onClick={close} aria-label="关闭"><X/></button></div>
-      <div className="row ask-intents" role="group" aria-label="查证意图">{(Object.keys(intents) as Array<keyof typeof intents>).map(i=>
-        <button key={i} className="btn small" aria-pressed={i===intent}
-          onClick={()=>{setIntent(i);clearOutcome()}}>{intents[i]}</button>)}</div>
-      <textarea maxLength={500} aria-label="问题" placeholder="输入关键词或问题，最多 500 字" value={question}
-        onChange={e=>{setQuestion(e.target.value);clearOutcome()}}/>
-      <p className="muted">先从课程资料中查证。在线讲解需要逐次确认，没有授权不会外发。</p>
-      <button className="btn primary" disabled={busy||!question.trim()} onClick={()=>ask()}>
-        <Search size={18}/>{busy&&!remote?'查找中…':'本地查证'}</button>
+    <div className={result||failure?"ask-shell has-results":"ask-shell"}>
+      <header className="ask-head">
+        <div>
+          <div className="ask-code" aria-hidden="true"><span className="slashes"/> FIG. 03　/　EVIDENCE</div>
+          <h2>查找证据</h2>
+        </div>
+        <EvidenceDrawing/>
+        <button className="icon" onClick={close} aria-label="关闭"><X size={21}/></button>
+      </header>
+      <div className="ask-body stack">
+      <div className="ask-intents" role="group" aria-label="查证意图">
+        {(Object.keys(intents) as Array<keyof typeof intents>).map(i=>{
+          const Icon=tools[i]
+          return <button key={i} className="btn small" aria-pressed={i===intent}
+            onClick={()=>{setIntent(i);clearOutcome()}}><Icon size={18} aria-hidden="true"/>{intents[i]}</button>
+        })}
+      </div>
+      <div className="ask-input">
+        <textarea maxLength={500} aria-label="问题" placeholder={hints[intent]} value={question}
+          onChange={e=>{setQuestion(e.target.value);clearOutcome()}}/>
+        <span aria-hidden="true">{question.length} / 500</span>
+      </div>
+      <div className="ask-actions">
+        <p><LockKeyhole size={15} aria-hidden="true"/>先查本地资料，在线讲解需逐次确认。</p>
+        <button className="btn primary" disabled={busy||!question.trim()} onClick={()=>ask()}>
+          <Search size={18}/>{busy&&!remote?'查找中…':'本地查证'}</button>
+      </div>
       {busy&&remote&&<p className="ev-state ev-warn" role="status">正在在线讲解，仅使用本次已确认的片段…</p>}
       {failure&&<div role="alert" className="ev-fail panel stack">
         <p className="error">{failure.kind==='network'?'网络连接失败：'
@@ -179,6 +205,7 @@ export default function Ask({path,revision,close,view}:{path:string,revision:num
       {result&&<AnswerPanel data={result} view={view}/>}
       {preview&&!failure&&<RemoteConsent preview={preview} subject={question.trim()} purpose="讲解" busy={busy}
         approve={()=>ask(preview)} cancel={()=>{setPreview(undefined)}}/>}
+      </div>
     </div>
   </dialog>
 }

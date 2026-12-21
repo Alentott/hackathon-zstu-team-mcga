@@ -2,6 +2,8 @@ import { Component, lazy, Suspense, useCallback, useEffect, useState, type React
 import { createRoot } from 'react-dom/client'
 import { ArrowLeft, ChartNoAxesColumn, CircleHelp, HardDrive, Settings2, Trash2 } from 'lucide-react'
 import { api, connect, type Course } from './api/client'
+import Guide from './features/guide/Guide'
+import CourseChat from './features/chat/CourseChat'
 import Home from './features/home/Home'
 import Settings from './features/settings/Settings'
 import Modal from './components/Modal'
@@ -13,6 +15,7 @@ import Usage from './features/usage/Usage'
 
 const Sources = lazy(()=>import('./features/sources/Sources'))
 const Workbench = lazy(()=>import('./features/study/Workbench'))
+const MindMapPage = lazy(()=>import('./features/mindmap/MindMapPage'))
 
 class Boundary extends Component<{children:ReactNode}> {
   state = {failed:false}
@@ -32,15 +35,16 @@ function App() {
   const [error,setError] = useState('')
   const [listError,setListError] = useState('')
   const [retry,setRetry] = useState(0)
-  const [panel,setPanel] = useState<'guide'|'settings'|'usage'>()
+  const [panel,setPanel] = useState<'guide'|'settings'|'usage'|'chatSettings'>()
   const [deleting,setDeleting] = useState<Course>()
   const [busy,setBusy] = useState(false)
   const [deleteError,setDeleteError] = useState('')
-  const match = path.match(/^\/courses\/([^/]+)\/(study|sources|runs\/([^/]+)(\/report)?)\/?$/)
+  const match = path.match(/^\/courses\/([^/]+)\/(study|sources|mindmap|runs\/([^/]+)(\/report)?)\/?$/)
   const course = courses.find(c=>c.id===match?.[1])
   const ready = connection==='已连接'
   const [compact,setCompact] = useState(()=>localStorage.getItem('tr-map')==='list')
   const [listUpdate,setListUpdate] = useState(0)
+  const [chatDraft,setChatDraft] = useState<{question:string,context:string,nonce:number}>()
   const refresh = useCallback(()=>setListUpdate(n=>n+1),[])
   const go = useCallback((to:string,replace=false)=>{
     if (replace) history.replaceState(null,'',to)
@@ -112,6 +116,7 @@ function App() {
   }
   const base=course?`/courses/${course.id}`:''
   const sources = match?.[2]==='sources'
+  const mindmap = match?.[2]==='mindmap'
   const loading = <p className="panel" role="status">正在载入…</p>
   return <>
     <header className="app-header">
@@ -137,33 +142,33 @@ function App() {
       }}/> : !loaded?loading:course ? <Boundary key={path}>
         <section className="course-head">
           <div className="row">
-            <button className="icon" aria-label="返回首页" onClick={()=>go('/')}><ArrowLeft size={20}/></button>
+            <button className="btn primary course-back" aria-label="返回首页" title="返回首页" onClick={()=>go('/')}><ArrowLeft size={22} strokeWidth={2.5}/></button>
             <h2>{course.title}</h2><span className="tag">{course.mode==='demo'?'合成样课':'自建'} · V{course.revision}</span>
           </div>
           <nav className="row">
             <button className={'btn small '+(sources?'dark':'')} onClick={()=>go(base+'/sources')}>课程资料</button>
-            <button className={'btn small '+(!sources?'dark':'')} onClick={()=>go(base+'/study')}>复习工作台</button>
+            <button className={'btn small '+(!sources&&!mindmap?'dark':'')} onClick={()=>go(base+'/study')}>复习工作台</button>
+            <button className={'btn small '+(mindmap?'dark':'')} onClick={()=>go(base+'/mindmap')}>AI 导图</button>
             <button className="text-btn" onClick={()=>setPanel('usage')}><ChartNoAxesColumn size={16}/>用量</button>
             <button className="icon" aria-label="删除课程" onClick={()=>remove(course)}><Trash2 size={17}/></button>
           </nav>
         </section>
         <Suspense fallback={loading}>
-          {sources?<Sources course={course} onChange={refresh} onStudy={()=>go(base+'/study')}/>:
+          {sources?<Sources course={course} onChange={refresh} onStudy={()=>go(base+'/study')} onMindmap={()=>go(base+'/mindmap')}/>:
+            mindmap?<MindMapPage course={course} onAsk={(question,context)=>setChatDraft({question,context,nonce:Date.now()})}/>:
             <Workbench course={course} rid={match?.[3]} report={!!match?.[4]} go={go} compact={compact} refresh={refresh}/>}
         </Suspense>
       </Boundary> : <div className="stack panel"><h2>页面不存在，或课程已过期</h2><button className="btn" onClick={()=>go('/')}>返回首页</button></div>}
     </main>
+    {course && session?.can_manage_models && <CourseChat key={course.id+'-'+course.revision}
+      cid={course.id} revision={course.revision} title={course.title} refresh={refresh}
+      settings={()=>setPanel('chatSettings')} available={session.generation_available} draft={chatDraft}/>}
     <footer className="wrap row spread">
       <span className="row"><HardDrive size={16}/>{session?.generation_available?'本地优先 · 在线处理需逐次授权':session?.can_manage_models?'本地模式 · 资料仅保存在本机':'远程生成未启用'}</span>
-      <span className="version">TRACEREVIEW V2 BETA 3 <i/></span>
+      <span className="version">TRACEREVIEW v0.00.3 <i/></span>
     </footer>
-    {panel==='guide'&&<Modal title="使用指南" close={()=>setPanel(undefined)}>
-      <h3>01　选择课程</h3><p>用合成的数据结构样课直接练习，或新建课程，导入有权使用的文字版 PDF、PowerPoint 或 Word 文档。自建课程需要确认知识点关联并添加练习。</p>
-      <h3>02　先答题，再查证</h3><p>选择 5 分钟或 15 分钟路线，提交答案和把握程度。点击反馈中的引文，回到教材原页。</p>
-      <h3>03　换一道题验证</h3><p>首答错误且有变式时，查证后可换题复测。报告区分首答正确、复测通过与仍待练习。这不是正式成绩。</p>
-      <button className="btn primary" onClick={()=>setPanel(undefined)}>知道了</button>
-    </Modal>}
-    {panel==='settings'&&<Settings compact={compact} setCompact={value=>{
+    {panel==='guide'&&<Guide close={()=>setPanel(undefined)}/>}
+    {(panel==='settings'||panel==='chatSettings')&&<Settings startModels={panel==='chatSettings'} compact={compact} setCompact={value=>{
       setCompact(value);localStorage.setItem('tr-map',value?'list':'map')
     }} close={()=>setPanel(undefined)} cid={course?.id}
       canManage={!!session?.can_manage_models} available={!!session?.generation_available}

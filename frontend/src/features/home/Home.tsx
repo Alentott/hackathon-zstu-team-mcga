@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
-import { ArrowRight, BookOpen, ChevronRight, FolderOpen, Plus, Trash2, Upload } from 'lucide-react'
+import { ArrowRight, Plus, Trash2, Upload } from 'lucide-react'
 import { key, post, type Course } from '../../api/client'
 import Modal from '../../components/Modal'
+import CourseDrawing from './CourseDrawing'
 import Assembly from './Assembly'
 import './home.css'
 
@@ -69,9 +70,10 @@ export default function Home({courses,ready,open,remove}:Props) {
       </figure>
     </section>
     <section className="recent">
-      <div className="row spread">
-        <h2 className="row"><FolderOpen size={24}/> 最近课程 <span className="count">{courses.length}</span></h2>
-        <button className="text-btn" onClick={showForm} disabled={busy||!ready}><Plus size={18}/>新建课程</button>
+      <div className="recent-head">
+        <h2 className="row"><span className="slashes" aria-hidden="true"/>最近课程 <span className="count">{courses.length}</span></h2>
+        <div className="index-rule" aria-hidden="true"><span>FIG. 02　/　课程索引</span></div>
+        <button className="btn new-course" onClick={showForm} disabled={busy||!ready}><Plus size={17}/>新建课程</button>
       </div>
       {courses.length===0 ? <div className="empty">
         <EmptyFolder/>
@@ -79,11 +81,18 @@ export default function Home({courses,ready,open,remove}:Props) {
           <p>{ready?'体验示例课程或导入自己的资料，课程将保存在这里。':'连接后即可查看最近的课程。'}</p>
         </div>
       </div> : <div className="courses">
-        {courses.map(c=><article key={c.id} className="course-item">
-          <button onClick={()=>open(c,c.mode==='demo'?'study':'sources')}>
-            <BookOpen/><strong>{c.title}</strong><span className="tag">{c.mode==='demo'?'合成样课':'自建课程'}</span><ChevronRight/>
+        {courses.map((c,i)=><article key={c.id} className="course-item">
+          <button className="course-entry" onClick={()=>open(c,c.mode==='demo'?'study':'sources')}>
+            <CourseDrawing/>
+            <span className="course-caption">
+              <span className="file-ref" aria-hidden="true">FILE {String(i+1).padStart(2,'0')} / REV. {String(c.revision).padStart(2,'0')}</span>
+              <strong>{c.title}</strong>
+            </span>
+            <span className="course-leader" aria-hidden="true"/>
+            <span className="course-kind">{c.mode==='demo'?'合成样课':'自建课程'}</span>
+            <span className="course-enter"><ArrowRight size={20} strokeWidth={2.3}/></span>
           </button>
-          <button className="icon" aria-label={`删除${c.title}`} onClick={()=>remove(c)}><Trash2 size={17}/></button>
+          <button className="icon course-remove" aria-label={`删除${c.title}`} onClick={()=>remove(c)}><Trash2 size={17}/></button>
         </article>)}
       </div>}
     </section>

@@ -29,7 +29,9 @@ def body_hash(request: Request, body: bytes) -> str:
             body = body.replace(b"--" + boundary.encode(), b"--tracereview", 1)
             body = body.replace(b"\r\n--" + boundary.encode(), b"\r\n--tracereview")
     digest = hashlib.sha256(mime.encode() + b"\0" + request.scope["query_string"] + b"\0")
-    if request.scope["path"].endswith(("/ask", "/align", "/settings/models/test", "/settings/models/discover")):
+    path = request.scope["path"]
+    if path.endswith(("/ask", "/chat", "/align", "/settings/models/test", "/settings/models/discover",
+                      "/preview", "/execute")):
         # An old approval or probe cannot be replayed against a reconfigured provider.
         digest.update(request.app.state.models.nonce)
     digest.update(body)
@@ -106,6 +108,14 @@ class Reservation:
             summary = json.loads(body)
             summary.pop("settings", None)
             body = json.dumps(summary).encode()
+        if self.path.endswith("/preview"):
+            summary = json.loads(body)
+            summary.pop("consent_token", None)
+            summary.pop("outbound_preview", None)
+            if "/mindmaps/jobs/" in self.path:
+                for field in ("derived", "snippets", "idempotency_key"):
+                    summary.pop(field, None)
+            body = json.dumps(summary, ensure_ascii=False).encode()
         result = json.dumps({"status": status, "body": body.decode(), "revision": revision}, ensure_ascii=False)
         db.execute(
             "UPDATE requests SET state='done',result_ref=?,course_id=? WHERE id=?",
@@ -114,7 +124,7 @@ class Reservation:
 
     def abort(self, db: sqlite3.Connection, status: int) -> None:
         with db:
-            if self.path.endswith(("/ask", "/align", "/settings/models/test")) and status >= 500:
+            if self.path.endswith(("/ask", "/chat", "/align", "/settings/models/test")) and status >= 500:
                 db.execute("UPDATE requests SET state='unknown' WHERE id=?", (self.id,))
             else:
                 db.execute("DELETE FROM requests WHERE id=? AND state='in_progress'", (self.id,))

@@ -55,6 +55,8 @@ class Settings:
     fast_model_id: str = field(default_factory=lambda: _env("FAST_MODEL_ID") or _env("MODEL_ID") or "Qwen3.8-flash")
     reasoning_model_id: str = field(default_factory=lambda: _env("REASONING_MODEL_ID") or "qwen3.7-plus")
     review_model_id: str = field(default_factory=lambda: _env("REVIEW_MODEL_ID") or "Deepseek-v4.1-flash")
+    map_model_id: str = field(default_factory=lambda: _env("MAP_MODEL_ID"))
+    map_extended_budget: bool = field(default_factory=lambda: _flag("MAP_EXTENDED_BUDGET"))
     review_enabled: bool = field(default_factory=lambda: _flag("REVIEW_ENABLED"))
     max_tokens_per_request: int = field(default_factory=lambda: _limit("MAX_TOKENS_PER_REQUEST", 2800))
     complex_timeout_seconds: int = field(default_factory=lambda: _limit("COMPLEX_TIMEOUT_SECONDS", 45))

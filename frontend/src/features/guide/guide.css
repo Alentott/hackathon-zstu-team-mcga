@@ -1,0 +1,17 @@
+.tr-modal:has(.user-guide) {width:min(620px,94vw);max-height:90dvh;overflow-y:auto}
+.user-guide {overflow-wrap:anywhere;min-width:0}
+.guide-search {display:flex;align-items:center;gap:10px;background:white;border:1px solid var(--line);padding:0 12px;border-radius:6px;margin-bottom:14px}
+.guide-search:focus-within {outline:2px solid var(--ink)}
+.guide-search input[type=search] {width:100%;min-width:0;padding:10px 0;border:0;outline:none;background:none;box-shadow:none}
+.guide-count {font-size:14px;color:var(--muted);margin-bottom:8px}
+.user-guide details {border-top:1px solid var(--line);padding:0}
+.user-guide details:last-child {border-bottom:1px solid var(--line)}
+.user-guide summary {display:flex;align-items:center;gap:12px;padding:14px 0;cursor:pointer;font-weight:700;line-height:1.45;list-style:none}
+.user-guide summary::-webkit-details-marker {display:none}
+.user-guide summary span {font:600 13px var(--mono);background:var(--paper);border-radius:4px;padding:5px 6px}
+.user-guide details[open] summary span {background:var(--yellow)}
+.user-guide summary::after {content:'+';margin-left:auto;font-size:20px;line-height:1}
+.user-guide details[open] summary::after {content:'−'}
+.user-guide section {margin:0 0 16px 40px;font-size:15px;line-height:1.72}
+.user-guide section p {margin-top:3px;color:#454e57;user-select:text}
+@media(max-width:520px){.user-guide section {margin-left:0}.user-guide summary {gap:8px}}

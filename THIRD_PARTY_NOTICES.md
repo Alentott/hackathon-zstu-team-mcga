@@ -1,4 +1,4 @@
-# TraceReview v2.0.0-beta.3 · 依赖与素材登记（本地运行包）
+# TraceReview v0.00.3 · 依赖与素材登记（本地运行包）
 
 下列均为本次引入，未修改上游源码。版本以 `backend/requirements.txt`、`frontend/package-lock.json` 为准。许可凭证是对应发行包的许可文件和上游声明；本清单不是逐项法律审查。对外分发前需附完整许可证、版权声明、间接依赖及二进制资源清单。
 
@@ -16,6 +16,8 @@
 - [PDF.js 5.4.624](https://github.com/mozilla/pdf.js) · Apache-2.0 · PDF 读取、worker。CMaps、standard_fonts、WASM 和 ICC 资源以 `pdfjs-dist` 对应目录随附的独立许可为准，构建时复制到 `/pdfjs/`。
 - [Vite 7.3.8](https://vite.dev/)、[@vitejs/plugin-react 5.1.2](https://github.com/vitejs/vite-plugin-react)、[openapi-typescript 7.10.1](https://openapi-ts.dev/)、[Vitest 4.1.12](https://vitest.dev/)、[jsdom 27.3.0](https://github.com/jsdom/jsdom)、[React Testing Library 16.3.1](https://testing-library.com/)、[类型声明](https://github.com/DefinitelyTyped/DefinitelyTyped) · MIT · 开发与测试。
 - [TypeScript 5.9.3](https://www.typescriptlang.org/) · Apache-2.0 · 编译检查。
+- [Mind Elixir 6.0.3](https://github.com/SSShooter/mind-elixir-core) · MIT · Copyright (c) 2019 DjZhou · 导图树布局、折叠、缩放与选中。引入日期 2026-12-20。仅使用 npm 发行包，未 fork 引擎。
+- [ebook-to-mindmap](https://github.com/SSShooter/ebook-to-mindmap) 提交 `eda553a09649ac73158465a6df4e05e0446e4e6c` · MIT · Copyright (c) 2025 Dexter Chow · 仅参考初始化、选中事件与下载交互，未引入其密钥处理、整书上传或前端框架。引入日期 2026-12-20。
 
 本地 Python 包许可位于相应 `*.dist-info`，前端许可位于 `node_modules` 对应包内。系统 SQLite 经 Python 标准库调用。gstack `/browse` 为外部测试工具，不随应用分发。
 

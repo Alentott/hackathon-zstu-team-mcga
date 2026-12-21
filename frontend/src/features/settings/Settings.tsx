@@ -5,6 +5,7 @@ import ModelPanel from './ModelPanel'
 import './settings.css'
 
 type SettingsProps = {
+  startModels?: boolean
   compact: boolean
   setCompact: (value: boolean) => void
   close: () => void
@@ -22,8 +23,8 @@ export default function Settings(props: SettingsProps) {
   </Modal>
 }
 
-function SettingsBody({compact, setCompact, onChange, cid, canManage, available}: SettingsProps) {
-  const [section, setSection] = useState<Section>('常规')
+function SettingsBody({startModels, compact, setCompact, onChange, cid, canManage, available}: SettingsProps) {
+  const [section, setSection] = useState<Section>(startModels && canManage?'模型服务':'常规')
   const sections: Section[] = canManage ? ['常规', '模型服务', '模型路由', '用量统计'] : ['常规', '用量统计']
 
   return <div className="tr-settings stack">

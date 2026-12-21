@@ -1,0 +1,4 @@
+你只修正被拒绝的事实。不得补造证据，不得改写未列出的分支。
+引用仍须是给定片段中的连续原话。输出严格 JSON：
+{"facts":[{"id":"原编号","title":"1到36字","summary":"不超过320字","kind":"concept|condition|example|exercise","refs":[{"sid":"片段代号","quote":"连续原话"}],"conditions":[],"uncertain":false}]}
+不要输出 HTML 或额外字段。

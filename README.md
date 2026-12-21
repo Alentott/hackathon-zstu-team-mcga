@@ -4,10 +4,13 @@
 
 | 选择版本 | 下载运行包 | 适合谁 | 源码 |
 | --- | --- | --- | --- |
+| **v0.00.3 · AI 导图** | [下载本地运行包](https://github.com/Alentott/hackathon-zstu-team-mcga/releases/download/v0.00.3/TraceReview-v0.00.3-Local.zip) | 独立体验版 · 双模式对话、思维导图、证据核验。默认端口 8034 | [源码](https://github.com/Alentott/hackathon-zstu-team-mcga/tree/v0.00.3) · [版本说明](https://github.com/Alentott/hackathon-zstu-team-mcga/releases/tag/v0.00.3) |
 | **V1 正式版** | [下载 V1 · 1.0.0](https://github.com/Alentott/hackathon-zstu-team-mcga/releases/download/v1.0.0/TraceReview-v1.0.0-Local.zip) | 首次体验、手动关联教材与练习、错题复测 | [V1 源码](https://github.com/Alentott/hackathon-zstu-team-mcga/tree/v1.0.0) |
 | **V2 Beta** | [下载 V2 · 2.0.0-beta.3](https://github.com/Alentott/hackathon-zstu-team-mcga/releases/download/v2.0.0-beta.3/TraceReview-v2.0.0-beta.3-Local.zip) | 导入 PDF、Word 和 PowerPoint，批量确认知识点。Office 需 LibreOffice | [V2 源码](https://github.com/Alentott/hackathon-zstu-team-mcga/tree/v2.0.0-beta.3) |
 
-当前代码为 **v2.0.0-beta.3**。预发布版 · 本地结构化检索、跨行证据、印刷页码识别、候选知识点与练习草稿。请人工复核识别结果，部分自然语言问法仍可能提示证据不足。
+体验导图时请选择 **v0.00.3** 并打开 [8034](http://127.0.0.1:8034/)，进入课程后点击「AI 导图 → 查看示例」。独立数据目录为 `~/.local/share/TraceReview/v003`。
+
+当前代码为 **v0.00.3**。支持逐步授权的 AI 导图、课程对话及来源核对。详见 [完整更新说明](CHANGELOG-v0.00.3.md)。
 
 ## Beta 3 · 导入 Office 资料
 
@@ -29,10 +32,11 @@ python3.11 start.py
 
 | 版本 | 本机地址 | 默认数据目录 |
 | --- | --- | --- |
+| v0.00.3 | [打开 AI 导图版](http://127.0.0.1:8034) | `~/.local/share/TraceReview/v003` |
 | V1 | [打开 V1](http://127.0.0.1:8021) | `~/.local/share/TraceReview/v1` |
 | V2 Beta | [打开 V2](http://127.0.0.1:8022) | `~/.local/share/TraceReview/v2-beta` |
 
-两版可以并存。请保留原始教材，**浏览器会话有效期约 24 小时，过期后课程可能被清理**。请勿将两个版本的 `DATA_DIR` 指向同一目录。回退到 V1 时打开 V1 原目录即可。
+各版可以并存。请保留原始教材，**浏览器会话有效期约 24 小时，过期后课程可能被清理**。请勿将两个版本的 `DATA_DIR` 指向同一目录。回退到 V1 时打开 V1 原目录即可。
 
 - 端口被占用时执行 `python3.11 start.py --port 8030`。后台终端可加 `--no-browser`。
 - 安装中断可执行 `python3.11 start.py --repair --install-only`，完成后正常启动。
@@ -41,13 +45,13 @@ python3.11 start.py
 
 ## 本地 API 与开发
 
-在运行服务后，另开终端查看状态和版本。两个版本均使用 `/api/v1`。
+在运行服务后，另开终端查看状态和版本。各版均使用 `/api/v1`。
 
 ```sh
-curl -fsS http://127.0.0.1:8022/api/v1/health
+curl -fsS http://127.0.0.1:8034/api/v1/health
 ```
 
-[接口契约](https://github.com/Alentott/hackathon-zstu-team-mcga/blob/v2.0.0-beta.3/contracts/openapi.json) · [开发指南](https://github.com/Alentott/hackathon-zstu-team-mcga/blob/v2.0.0-beta.3/DEVELOPMENT.md) · [第三方说明](https://github.com/Alentott/hackathon-zstu-team-mcga/blob/v2.0.0-beta.3/THIRD_PARTY_NOTICES.md)
+[接口契约](https://github.com/Alentott/hackathon-zstu-team-mcga/blob/v0.00.3/contracts/openapi.json) · [开发指南](https://github.com/Alentott/hackathon-zstu-team-mcga/blob/v0.00.3/DEVELOPMENT.md) · [第三方说明](https://github.com/Alentott/hackathon-zstu-team-mcga/blob/v0.00.3/THIRD_PARTY_NOTICES.md)
 
 开发者可下载对应源码，安装 Python 3.11 和 Node.js 24。在干净源码目录运行 `python3.11 start.py` 会自动构建缺失的前端。修改前端后请重新构建。开发测试使用以下命令。
 

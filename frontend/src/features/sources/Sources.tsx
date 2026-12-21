@@ -14,6 +14,7 @@ interface Props {
   course: Course
   onChange: () => void
   onStudy: () => void
+  onMindmap?: () => void
 }
 
 export default function Sources(props: Props) {
@@ -26,7 +27,7 @@ const tools = [
   { title: '添加练习', Icon: ListPlus },
 ]
 
-function CourseSources({ course, onChange, onStudy }: Props) {
+function CourseSources({ course, onChange, onStudy, onMindmap }: Props) {
   const base = `/courses/${encodeURIComponent(course.id)}`
   const [data, setData] = useState<{ sources: Source[]; map: ConceptMap }>()
   const [reload, setReload] = useState(0)
@@ -85,11 +86,16 @@ function CourseSources({ course, onChange, onStudy }: Props) {
           <div className="eyebrow">MATERIALS / REV. {data?.map.revision ?? course.revision}</div>
           <h1>资料与练习</h1>
         </div>
-        {hasConcepts && (
-          <button className="btn primary" disabled={locked} onClick={onStudy}>
-            {demo ? '前往学习' : '查看知识地图'} <ArrowRight size={18} />
-          </button>
-        )}
+        <div className="row">
+          {onMindmap && (
+            <button className="btn" disabled={locked} onClick={onMindmap}>生成导图</button>
+          )}
+          {hasConcepts && (
+            <button className="btn primary" disabled={locked} onClick={onStudy}>
+              {demo ? '前往学习' : '查看知识地图'} <ArrowRight size={18} />
+            </button>
+          )}
+        </div>
       </header>
       {demo && <div className="src-note">示例课程 · 内容与练习均为合成示例，不代表学校官方。答案仅在作答后展示。</div>}
       {error && <div role="alert" className="error row">{error}<button className="btn small" onClick={refresh}>重新读取</button></div>}

@@ -495,6 +495,21 @@
         "title": "Body_create_source_api_v1_courses__cid__sources_post",
         "type": "object"
       },
+      "CancelBody": {
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revision"
+        ],
+        "title": "CancelBody",
+        "type": "object"
+      },
       "Candidate": {
         "properties": {
           "links": {
@@ -657,6 +672,143 @@
           "run"
         ],
         "title": "ChallengeResult",
+        "type": "object"
+      },
+      "ChatInput": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_remote": {
+            "default": false,
+            "title": "Allow Remote",
+            "type": "boolean"
+          },
+          "consent_token": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consent Token"
+          },
+          "context": {
+            "default": "",
+            "maxLength": 180,
+            "pattern": "^[^\\x00]*$",
+            "title": "Context",
+            "type": "string"
+          },
+          "mode": {
+            "default": "strict",
+            "enum": [
+              "strict",
+              "tutor"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "question": {
+            "maxLength": 300,
+            "minLength": 1,
+            "pattern": "^[^\\x00]+$",
+            "title": "Question",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "enum": [
+                  "textbook",
+                  "slides",
+                  "exercise"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
+          }
+        },
+        "required": [
+          "revision",
+          "question"
+        ],
+        "title": "ChatInput",
+        "type": "object"
+      },
+      "ChatResult": {
+        "properties": {
+          "answer": {
+            "default": "",
+            "title": "Answer",
+            "type": "string"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "mode": {
+            "default": "strict",
+            "enum": [
+              "strict",
+              "tutor"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "notice": {
+            "title": "Notice",
+            "type": "string"
+          },
+          "preview": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RemotePreview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "supplement": {
+            "default": "",
+            "title": "Supplement",
+            "type": "string"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/AskUsage"
+          }
+        },
+        "required": [
+          "notice",
+          "evidence",
+          "usage"
+        ],
+        "title": "ChatResult",
         "type": "object"
       },
       "Choice": {
@@ -1144,6 +1296,34 @@
         "title": "Evidence",
         "type": "object"
       },
+      "ExecuteBody": {
+        "additionalProperties": false,
+        "properties": {
+          "consent_token": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Consent Token",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "step_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Step Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "step_id",
+          "consent_token"
+        ],
+        "title": "ExecuteBody",
+        "type": "object"
+      },
       "Feedback": {
         "properties": {
           "answer_id": {
@@ -1248,6 +1428,71 @@
           "build"
         ],
         "title": "Health",
+        "type": "object"
+      },
+      "JobCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "base_snapshot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Snapshot Id"
+          },
+          "branch_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch Id"
+          },
+          "detail": {
+            "default": "standard",
+            "enum": [
+              "brief",
+              "standard"
+            ],
+            "title": "Detail",
+            "type": "string"
+          },
+          "mode": {
+            "default": "strict",
+            "enum": [
+              "strict",
+              "tutor"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceRange"
+            },
+            "maxItems": 8,
+            "minItems": 0,
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "revision",
+          "sources"
+        ],
+        "title": "JobCreate",
         "type": "object"
       },
       "LectureDiagnosis": {
@@ -2688,6 +2933,40 @@
         "title": "SourceList",
         "type": "object"
       },
+      "SourceRange": {
+        "additionalProperties": false,
+        "properties": {
+          "from_ordinal": {
+            "minimum": 1.0,
+            "title": "From Ordinal",
+            "type": "integer"
+          },
+          "source_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Source Id",
+            "type": "string"
+          },
+          "to_ordinal": {
+            "minimum": 1.0,
+            "title": "To Ordinal",
+            "type": "integer"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source_id",
+          "version",
+          "from_ordinal",
+          "to_ordinal"
+        ],
+        "title": "SourceRange",
+        "type": "object"
+      },
       "StageTotals": {
         "properties": {
           "cached_input": {
@@ -2829,6 +3108,28 @@
           "state"
         ],
         "title": "Step",
+        "type": "object"
+      },
+      "StepRef": {
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "step_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Step Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "step_id"
+        ],
+        "title": "StepRef",
         "type": "object"
       },
       "Totals": {
@@ -3032,7 +3333,7 @@
   },
   "info": {
     "title": "TraceReview",
-    "version": "2.0.0-beta.3"
+    "version": "0.00.3"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -3218,6 +3519,55 @@
           }
         },
         "summary": "Ask"
+      }
+    },
+    "/api/v1/courses/{cid}/chat": {
+      "post": {
+        "operationId": "chat_api_v1_courses__cid__chat_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Chat"
       }
     },
     "/api/v1/courses/{cid}/concepts": {
@@ -3454,6 +3804,420 @@
           }
         },
         "summary": "Concept Map"
+      }
+    },
+    "/api/v1/courses/{cid}/mindmaps/jobs": {
+      "post": {
+        "operationId": "create_api_v1_courses__cid__mindmaps_jobs_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create"
+      }
+    },
+    "/api/v1/courses/{cid}/mindmaps/jobs/{jid}": {
+      "get": {
+        "operationId": "read_job_api_v1_courses__cid__mindmaps_jobs__jid__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "jid",
+            "required": true,
+            "schema": {
+              "title": "Jid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Job"
+      }
+    },
+    "/api/v1/courses/{cid}/mindmaps/jobs/{jid}/cancel": {
+      "post": {
+        "operationId": "cancel_api_v1_courses__cid__mindmaps_jobs__jid__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "jid",
+            "required": true,
+            "schema": {
+              "title": "Jid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel"
+      }
+    },
+    "/api/v1/courses/{cid}/mindmaps/jobs/{jid}/execute": {
+      "post": {
+        "operationId": "execute_api_v1_courses__cid__mindmaps_jobs__jid__execute_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "jid",
+            "required": true,
+            "schema": {
+              "title": "Jid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExecuteBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Execute"
+      }
+    },
+    "/api/v1/courses/{cid}/mindmaps/jobs/{jid}/preview": {
+      "post": {
+        "operationId": "preview_api_v1_courses__cid__mindmaps_jobs__jid__preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "jid",
+            "required": true,
+            "schema": {
+              "title": "Jid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepRef"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview"
+      }
+    },
+    "/api/v1/courses/{cid}/mindmaps/snapshots": {
+      "get": {
+        "operationId": "snapshots_api_v1_courses__cid__mindmaps_snapshots_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Snapshots"
+      }
+    },
+    "/api/v1/courses/{cid}/mindmaps/snapshots/{sid}": {
+      "get": {
+        "operationId": "snapshot_api_v1_courses__cid__mindmaps_snapshots__sid__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "title": "Sid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Snapshot"
+      }
+    },
+    "/api/v1/courses/{cid}/mindmaps/snapshots/{sid}/export": {
+      "get": {
+        "operationId": "export_snapshot_api_v1_courses__cid__mindmaps_snapshots__sid__export_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cid",
+            "required": true,
+            "schema": {
+              "title": "Cid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "sid",
+            "required": true,
+            "schema": {
+              "title": "Sid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "format",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "markdown"
+              ],
+              "title": "Format",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quotes",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Quotes",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Snapshot"
       }
     },
     "/api/v1/courses/{cid}/question-drafts": {
@@ -4321,6 +5085,22 @@
           }
         },
         "summary": "Health"
+      }
+    },
+    "/api/v1/mindmaps/sample": {
+      "get": {
+        "operationId": "sample_api_v1_mindmaps_sample_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Sample"
       }
     },
     "/api/v1/session": {

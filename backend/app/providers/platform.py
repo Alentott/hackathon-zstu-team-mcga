@@ -13,7 +13,8 @@ from app.services.meter import normalize
 
 
 _PROMPTS = Path(__file__).resolve().parents[2] / "prompts"
-_TEMPLATES = {"explain.v1", "complex.v1", "align.v1", "rewrite.v1", "review.v1", "test.v1"}
+_TEMPLATES = {"chat.tutor.v1", "chat.v1", "explain.v1", "complex.v1", "align.v1", "rewrite.v1", "review.v1", "test.v1",
+              "map_outline.v1", "map_read.v1", "map_merge.v1", "map_check.v1", "map_fix.v1"}
 _MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}")
 _FINISH = re.compile(r"[A-Za-z][A-Za-z0-9_-]{0,63}")
 _HTTP_ERRORS = {
@@ -34,7 +35,7 @@ def _compact(value) -> str:
 
 def _messages(task: ModelTask) -> list[dict[str, str]]:
     version = task.system_template_version
-    if version not in _TEMPLATES or version != f"{task.stage}.v1":
+    if version not in _TEMPLATES or (version != f"{task.stage}.v1" and not (task.stage == "chat" and version == "chat.tutor.v1")):
         raise GatewayError("protocol_error")
     try:
         prompt = (_PROMPTS / f"{version}.txt").read_text("utf-8")
@@ -177,7 +178,11 @@ class PlatformGateway:
             "stream": False,
             "max_tokens": task.max_output_tokens,
         }
-        if task.stage == "review" and task.disable_thinking and task.model_id.lower() in {
+        if task.stage.startswith("map_"):
+            digest = hashlib.sha256(_compact(payload["messages"]).encode()).hexdigest()
+            if digest != task.approved_messages_digest or getattr(self, "revoked", False):
+                raise GatewayError("protocol_error")
+        if task.stage in {"review", "map_check"} and task.disable_thinking and task.model_id.lower() in {
             "deepseek-v4.1-flash", "deepseek-v4.1-flash-1017"
         }:
             payload["thinking"] = {"type": "disabled"}
